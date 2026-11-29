@@ -33,6 +33,39 @@ php -S localhost:8110 -t public public/index.php
 
 Ouvrir ensuite `http://localhost:8110`.
 
+## Déploiement en production
+
+Le document racine du serveur web doit être le dossier `public/`. Les dossiers `app/`, `database/`, `cron/`, `storage/` et le fichier `.env` ne doivent jamais être publiquement accessibles. Des fichiers `.htaccess` de protection sont également présents, mais la configuration du virtual host reste obligatoire.
+
+Préparer le serveur :
+
+```bash
+composer install --no-dev --prefer-dist --optimize-autoloader
+cp .env.example .env
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+```
+
+Renseigner ensuite `.env` avec :
+
+- `APP_ENV=production` et `APP_DEBUG=false` ;
+- une `APP_KEY` aléatoire d’au moins 32 caractères ;
+- une `APP_URL`, `WEBAUTHN_ORIGIN` et un domaine WebAuthn en HTTPS ;
+- un compte MySQL dédié à l’application, sans utiliser `root` ;
+- un serveur SMTP réel et une adresse d’expédition autorisée ;
+- `APP_FORCE_HTTPS=true`.
+
+Exécuter les contrôles et migrations depuis la ligne de commande, jamais depuis le navigateur :
+
+```bash
+composer check:production
+composer migrate
+composer seed
+```
+
+Le compte administrateur doit être créé avec un `ADMIN_PASSWORD` temporaire défini uniquement pendant le seed, puis ce mot de passe doit être changé après la première connexion. Ne versionnez jamais `.env`, les journaux, les exports ou les photos téléversées.
+
+Planifier également `cron/close_attendance.php` après la fin de la journée de travail et mettre en place des sauvegardes chiffrées de la base de données et du stockage des fichiers.
+
 ## Phase 2 — Authentification
 
 Le seed crée les rôles, les permissions et le compte administrateur à partir de `ADMIN_EMAIL`, `ADMIN_PASSWORD` et `ADMIN_MATRICULE` dans `.env`. Si `ADMIN_PASSWORD` est vide, un mot de passe temporaire est généré et affiché une seule fois.

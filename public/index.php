@@ -28,6 +28,20 @@ if ($requestPath !== '/' && $requestedFile !== false && $publicRoot !== false &&
 
 $config = require dirname(__DIR__) . '/app/config/config.php';
 
+if (($config['force_https'] ?? false) && (($_SERVER['HTTPS'] ?? 'off') === 'off') && (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') !== 'https')) {
+    $host = $_SERVER['HTTP_HOST'] ?? parse_url($config['url'], PHP_URL_HOST);
+    header('Location: https://' . $host . ($_SERVER['REQUEST_URI'] ?? '/'), true, 301);
+    exit;
+}
+
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: geolocation=(self), camera=(self), microphone=()');
+if (($config['production'] ?? false) && (($config['force_https'] ?? false) || ($_SERVER['HTTPS'] ?? 'off') !== 'off')) {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
+
 // Les navigateurs acceptent WebAuthn sur localhost, mais peuvent refuser
 // une adresse IP comme identifiant RP. En local, conserver une URL stable.
 $requestHost = $_SERVER['HTTP_HOST'] ?? '';
@@ -43,7 +57,7 @@ ErrorHandler::register($config);
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params([
         'httponly' => true,
-        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure' => ($config['force_https'] ?? false) || (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
         'samesite' => 'Lax',
     ]);
     session_start();

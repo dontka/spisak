@@ -18,7 +18,8 @@
     },
     "scripts": {
         "migrate": "php database/migrate.php",
-        "seed": "php database/seed.php"
+        "seed": "php database/seed.php",
+        "check:production": "php scripts/check-production.php"
     },
     "config": {
         "sort-packages": true
