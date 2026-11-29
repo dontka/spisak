@@ -25,6 +25,7 @@ $permissions = array_merge($permissions, [
     ['reports.individual', 'Rapports individuels'], ['reports.project', 'Rapports par projet'],
     ['reports.department', 'Rapports par departement'], ['reports.absenteeism', 'Rapports d absenteisme'],
     ['reports.missions', 'Rapports de missions'], ['reports.training', 'Rapports de formations'],
+    ['personnel.delete', 'Supprimer des fiches employe'], ['users.delete', 'Supprimer des comptes utilisateur'],
 ]);
 
 $roleIds = [];

@@ -82,6 +82,44 @@ final class EmployeeController
         $data = $this->input(); $photo = PhotoService::store($_FILES['photo'] ?? null); if ($photo !== null) { $data['photo_path'] = $photo; } $data['id'] = $id; $keys = array_keys($data); $set = implode(', ', array_map(static fn (string $key): string => $key . '=:' . $key, array_diff($keys, ['id']))); $this->pdo->prepare("UPDATE employees SET {$set} WHERE id=:id")->execute($data); Flash::add('success', 'Employé mis à jour.'); header('Location: /admin/employees/' . $id); exit;
     }
 
+    public function delete(array $params): string
+    {
+        Auth::requirePermission('personnel.delete');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $id = (int) ($params['id'] ?? 0);
+        $employee = $this->find($id);
+        if (!$employee) {
+            Flash::add('warning', 'Employé introuvable.');
+            header('Location: /admin/employees');
+            exit;
+        }
+        $this->pdo->prepare('DELETE FROM employees WHERE id=:id')->execute(['id' => $id]);
+        Audit::log($this->pdo, 'employee.deleted', 'employee', (string) $id, ['matricule' => $employee['matricule']]);
+        Flash::add('success', 'Employé supprimé. Le compte utilisateur lié, s’il existe, a été conservé sans liaison.');
+        header('Location: /admin/employees');
+        exit;
+    }
+
+    public function bulkDelete(): string
+    {
+        Auth::requirePermission('personnel.delete');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['employee_ids'] ?? [])), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            Flash::add('warning', 'Sélectionnez au moins un employé.');
+            header('Location: /admin/employees');
+            exit;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->pdo->prepare('DELETE FROM employees WHERE id IN (' . $placeholders . ')');
+        $statement->execute($ids);
+        $deleted = $statement->rowCount();
+        Audit::log($this->pdo, 'employee.bulk_deleted', 'employee', null, ['ids' => $ids, 'count' => $deleted]);
+        Flash::add('success', $deleted . ' employé(s) supprimé(s). Les comptes liés ont été conservés sans liaison.');
+        header('Location: /admin/employees');
+        exit;
+    }
+
     public function show(array $params): string
     {
         Auth::requirePermission('personnel.view'); $employee = $this->find((int) $params['id']); if (!$employee) { http_response_code(404); return View::render('errors/404', ['title' => 'Employé introuvable']); }

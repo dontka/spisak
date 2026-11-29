@@ -123,6 +123,8 @@ $router->post('/admin/users/bulk-link', [$userController, 'bulkStore']);
 $router->get('/admin/users/{id}/edit', [$userController, 'edit']);
 $router->post('/admin/users/{id}/update', [$userController, 'update']);
 $router->post('/admin/users/{id}/toggle', [$userController, 'toggle']);
+$router->post('/admin/users/{id}/delete', [$userController, 'delete']);
+$router->post('/admin/users/bulk-delete', [$userController, 'bulkDelete']);
 $router->get('/admin/access', [$accessController, 'index']);
 $router->post('/admin/access/roles/save', [$accessController, 'saveRole']);
 $router->post('/admin/access/roles/{id}/delete', [$accessController, 'deleteRole']);
@@ -149,6 +151,8 @@ $router->get('/admin/employees/{id}/badge.pdf', [$employeeController, 'badgePdf'
 $router->post('/admin/employees/{id}/qr/rotate', [$employeeController, 'rotateQr']);
 $router->get('/admin/employees/{id}/edit', [$employeeController, 'edit']);
 $router->post('/admin/employees/{id}/update', [$employeeController, 'update']);
+$router->post('/admin/employees/{id}/delete', [$employeeController, 'delete']);
+$router->post('/admin/employees/bulk-delete', [$employeeController, 'bulkDelete']);
 $router->post('/admin/employees/{id}/assign', [$employeeController, 'assign']);
 $router->post('/admin/employees/{id}/assignments/{assignment_id}/delete', [$employeeController, 'unassign']);
 $router->get('/admin/attendance', [$attendanceController, 'admin']);

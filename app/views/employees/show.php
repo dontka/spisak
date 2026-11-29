@@ -9,6 +9,7 @@
         <a class="btn btn-outline-primary" href="/admin/employees/<?= (int) $employee['id'] ?>/badge.png">Badge PNG</a>
         <?php if (\App\Core\Auth::can('personnel.edit')): ?><form method="post" action="/admin/employees/<?= (int) $employee['id'] ?>/qr/rotate" onsubmit="return confirm('Révoquer le QR actuel ? Les anciens badges ne fonctionneront plus.');"><?= \App\Core\Csrf::field() ?><button class="btn btn-outline-danger" type="submit">Révoquer le QR</button></form><?php endif; ?>
         <a class="btn btn-outline-primary" href="/admin/employees/<?= (int) $employee['id'] ?>/edit">Modifier</a>
+        <?php if (\App\Core\Auth::can('personnel.delete')): ?><form method="post" action="/admin/employees/<?= (int) $employee['id'] ?>/delete" onsubmit="return confirm('Supprimer définitivement cet employé ?');"><?= \App\Core\Csrf::field() ?><button class="btn btn-outline-danger" type="submit">Supprimer</button></form><?php endif; ?>
         <a class="btn btn-outline-secondary" href="/admin/employees">Retour</a>
     </div>
 </div>

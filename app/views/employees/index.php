@@ -1,6 +1,6 @@
 <div class="page-heading employee-page-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
     <div><div class="eyebrow mb-2">Ressources humaines</div><h1 class="h2 mb-1">Personnel</h1><p class="text-muted mb-0"><?= (int) $total ?> personne(s) dans la base opérationnelle.</p></div>
-    <div class="employee-page-actions d-flex gap-2 flex-wrap"><a class="btn btn-outline-primary" href="/admin/referentials">Référentiels</a><a class="btn btn-outline-primary" href="/admin/employees/export">Exporter .xlsx</a><a class="btn btn-primary" href="/admin/employees/create">Nouvel employé</a></div>
+    <div class="employee-page-actions d-flex gap-2 flex-wrap"><a class="btn btn-outline-primary" href="/admin/referentials">Référentiels</a><a class="btn btn-outline-primary" href="/admin/employees/export">Exporter .xlsx</a><?php if (\App\Core\Auth::can('personnel.delete')): ?><button class="btn btn-outline-danger" type="submit" form="employees-bulk-delete" onclick="return confirm('Supprimer définitivement les employés sélectionnés ?');">Supprimer la sélection</button><?php endif; ?><a class="btn btn-primary" href="/admin/employees/create">Nouvel employé</a></div>
 </div>
 
 <section class="employee-filters card mb-4" aria-labelledby="employee-filters-title">
@@ -18,7 +18,9 @@
 
 <?php if (!empty($_SESSION['import_errors'])): ?><div class="alert alert-warning"><strong>Lignes non importées :</strong><ul class="mb-0"><?php foreach (array_splice($_SESSION['import_errors'], 0, 10) as $error): ?><li><?= htmlspecialchars($error) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
 
+<form id="employees-bulk-delete" method="post" action="/admin/employees/bulk-delete"><?= \App\Core\Csrf::field() ?></form>
 <?php if (!$employees): ?><div class="empty-state card"><div class="empty-state-icon">⌕</div><h2 class="h5">Aucun membre trouvé</h2><p class="text-muted mb-3">Essayez d’élargir les filtres ou créez le premier dossier personnel.</p><a class="btn btn-primary" href="/admin/employees/create">Ajouter un employé</a></div><?php endif; ?>
+<?php if (\App\Core\Auth::can('personnel.delete') && $employees): ?><section class="employee-selection-bar mb-4" aria-labelledby="employee-selection-title"><div class="employee-selection-head"><div><div class="eyebrow">Actions groupées</div><h2 id="employee-selection-title">Gérer la sélection</h2><p>Sélectionnez les fiches à supprimer. Cette action est définitive.</p></div><button class="btn btn-outline-danger" type="submit" form="employees-bulk-delete" onclick="return confirm('Supprimer définitivement les employés sélectionnés ?');">Supprimer la sélection</button></div><div class="employee-selection-list"><?php foreach ($employees as $employee): ?><label class="employee-selection-item"><input class="form-check-input" type="checkbox" name="employee_ids[]" value="<?= (int) $employee['id'] ?>" form="employees-bulk-delete"><span><?= htmlspecialchars($employee['last_name'] . ' ' . $employee['first_name'], ENT_QUOTES, 'UTF-8') ?><small><?= htmlspecialchars($employee['matricule'], ENT_QUOTES, 'UTF-8') ?></small></span></label><?php endforeach; ?></div></section><?php endif; ?>
 
 <div class="employee-cards-mobile">
     <?php foreach ($employees as $employee): ?><article class="employee-card">

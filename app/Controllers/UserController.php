@@ -182,6 +182,45 @@ final class UserController
         exit;
     }
 
+    public function delete(array $params): string
+    {
+        Auth::requirePermission('users.delete');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $id = (int) ($params['id'] ?? 0);
+        if ($id === (int) (Auth::user()['id'] ?? 0)) {
+            throw new \InvalidArgumentException('Vous ne pouvez pas supprimer votre propre compte.');
+        }
+        $user = $this->find($id);
+        if ($user) {
+            $this->pdo->prepare('DELETE FROM users WHERE id=:id')->execute(['id' => $id]);
+            Audit::log($this->pdo, 'user.deleted', 'user', (string) $id, ['email' => $user['email']]);
+            Flash::add('success', 'Utilisateur supprimé.');
+        }
+        header('Location: /admin/users');
+        exit;
+    }
+
+    public function bulkDelete(): string
+    {
+        Auth::requirePermission('users.delete');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $currentId = (int) (Auth::user()['id'] ?? 0);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['user_ids'] ?? [])), static fn (int $id): bool => $id > 0 && $id !== $currentId)));
+        if ($ids === []) {
+            Flash::add('warning', 'Sélectionnez au moins un utilisateur différent de votre compte.');
+            header('Location: /admin/users');
+            exit;
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $statement = $this->pdo->prepare('DELETE FROM users WHERE id IN (' . $placeholders . ')');
+        $statement->execute($ids);
+        $deleted = $statement->rowCount();
+        Audit::log($this->pdo, 'user.bulk_deleted', 'user', null, ['ids' => $ids, 'count' => $deleted]);
+        Flash::add('success', $deleted . ' utilisateur(s) supprimé(s).');
+        header('Location: /admin/users');
+        exit;
+    }
+
     private function find(int $id): ?array
     {
         $statement = $this->pdo->prepare('SELECT * FROM users WHERE id = :id');
