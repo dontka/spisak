@@ -53,15 +53,27 @@ final class AttendanceController
         Csrf::validate($_POST['_csrf'] ?? null);
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
         if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas encore lié à un employé.');
+        $offlineSyncRequest = (string) ($_SERVER['HTTP_X_SPISAK_OFFLINE_SYNC'] ?? '') === '1';
+        $errorMessage = null;
         try {
             if (!$this->hasSiteAttendanceAccess($employee)) throw new \InvalidArgumentException('Scannez d’abord le QR du site pour ouvrir votre espace de pointage.');
             $latitude = isset($_POST['latitude']) && $_POST['latitude'] !== '' ? (float) $_POST['latitude'] : null;
             $longitude = isset($_POST['longitude']) && $_POST['longitude'] !== '' ? (float) $_POST['longitude'] : null;
-            if ($direction === 'in') $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], 'mobile', $latitude, $longitude);
-            else $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], 'mobile', $latitude, $longitude);
+            $syncedOffline = (string) ($_POST['synced_offline'] ?? '') === '1';
+            $clientTimestamp = $syncedOffline ? trim((string) ($_POST['client_timestamp'] ?? '')) : null;
+            $source = $syncedOffline ? 'mobile' : 'mobile';
+            if ($direction === 'in') $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], $source, $latitude, $longitude, $clientTimestamp, $syncedOffline);
+            else $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], $source, $latitude, $longitude, $clientTimestamp, $syncedOffline);
             Flash::add('success', $direction === 'in' ? 'Arrivée enregistrée.' : 'Départ enregistré.');
         } catch (\InvalidArgumentException $exception) {
+            $errorMessage = $exception->getMessage();
             Flash::add('danger', $exception->getMessage());
+        }
+        if ($offlineSyncRequest) {
+            http_response_code($errorMessage ? 422 : 200);
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($errorMessage ? ['ok' => false, 'message' => $errorMessage] : ['ok' => true], JSON_UNESCAPED_UNICODE);
+            exit;
         }
         header('Location: /attendance');
         exit;
@@ -78,7 +90,7 @@ final class AttendanceController
             if ((int) ($_GET[$key] ?? 0) > 0) { $where[] = $column . ' = :' . $key; $params[$key] = (int) $_GET[$key]; }
         }
         if ((int) ($_GET['project_id'] ?? 0) > 0) { $where[] = 'EXISTS (SELECT 1 FROM employee_projects epf WHERE epf.employee_id=e.id AND epf.project_id=:project_id)'; $params['project_id'] = (int) $_GET['project_id']; }
-        $sql = 'SELECT e.id,e.matricule,e.first_name,e.last_name,e.job_title,d.name AS department_name,o.name AS office_name,a.id AS attendance_id,a.check_in,a.check_out,a.status,a.late_minutes,a.early_leave_minutes,a.worked_minutes,a.note FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date=:work_date WHERE ' . implode(' AND ', $where) . ' ORDER BY e.last_name,e.first_name';
+        $sql = 'SELECT e.id,e.matricule,e.first_name,e.last_name,e.job_title,d.name AS department_name,o.name AS office_name,a.id AS attendance_id,a.check_in,a.check_out,a.status,a.late_minutes,a.early_leave_minutes,a.worked_minutes,a.note,a.synced_offline,a.offline_review_status FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date=:work_date WHERE ' . implode(' AND ', $where) . ' ORDER BY e.last_name,e.first_name';
         $statement = $this->pdo->prepare($sql); $statement->execute($params);
         $corrections = $this->pdo->query('SELECT c.*, e.first_name, e.last_name, e.matricule, a.work_date FROM attendance_corrections c INNER JOIN employees e ON e.id=c.employee_id INNER JOIN attendances a ON a.id=c.attendance_id WHERE c.status="pending" ORDER BY c.created_at')->fetchAll();
         return View::render('attendance/admin', ['title' => 'Pointage de masse', 'employees' => $statement->fetchAll(), 'corrections' => $corrections, 'date' => $date, 'filters' => $_GET, 'departments' => $this->pdo->query('SELECT id,name FROM departments WHERE status="active" ORDER BY name')->fetchAll(), 'offices' => $this->pdo->query('SELECT id,name FROM offices WHERE status="active" ORDER BY name')->fetchAll(), 'projects' => $this->pdo->query('SELECT id,code,name FROM projects WHERE status IN ("draft","active") ORDER BY name')->fetchAll()]);

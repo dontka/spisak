@@ -1,4 +1,40 @@
 document.addEventListener('DOMContentLoaded', () => {
+    if ('serviceWorker' in navigator && (window.isSecureContext || ['localhost', '127.0.0.1'].includes(window.location.hostname))) {
+        navigator.serviceWorker.register('/sw.js').then((registration) => { window.spisakServiceWorker = registration; }).catch(() => {});
+    }
+    let installPrompt = null;
+    const installBanner = document.querySelector('[data-pwa-install]');
+    const showInstallBanner = () => { if (installBanner && installPrompt) installBanner.hidden = false; };
+    window.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installPrompt = event; showInstallBanner(); });
+    document.querySelector('[data-pwa-install-button]')?.addEventListener('click', async () => {
+        if (!installPrompt) {
+            const help = document.querySelector('[data-pwa-install-help]');
+            if (help) help.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'Sur iPhone/iPad : menu Partager puis « Sur l’écran d’accueil ».' : 'Ouvrez le menu du navigateur puis choisissez « Installer Spisak » ou « Ajouter à l’écran d’accueil ». Cette option apparaît après quelques secondes sur HTTPS.';
+            return;
+        }
+        installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; if (installBanner) installBanner.hidden = true;
+    });
+    document.querySelector('[data-pwa-install-close]')?.addEventListener('click', () => { if (installBanner) installBanner.hidden = true; });
+    window.addEventListener('appinstalled', () => { installPrompt = null; if (installBanner) installBanner.hidden = true; });
+
+    const queueDb = () => new Promise((resolve, reject) => { const request = indexedDB.open('spisak-offline', 1); request.onupgradeneeded = () => request.result.createObjectStore('attendance-queue', { keyPath: 'id', autoIncrement: true }); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    const queueAttendance = async (form) => {
+        const payload = Object.fromEntries(new FormData(form).entries());
+        payload.synced_offline = '1'; payload.client_timestamp = new Date().toISOString();
+        const db = await queueDb();
+        await new Promise((resolve, reject) => { const tx = db.transaction('attendance-queue', 'readwrite'); tx.objectStore('attendance-queue').add({ url: form.action, payload }); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+        try { await window.spisakServiceWorker?.sync?.register('spisak-attendance-sync'); } catch (error) { window.spisakServiceWorker?.active?.postMessage({ type: 'SYNC_OFFLINE_ATTENDANCE' }); }
+    };
+    const offlineMessage = (text) => { const stack = document.querySelector('.toast-stack') || (() => { const item = document.createElement('div'); item.className = 'toast-stack'; document.body.append(item); return item; })(); const toast = document.createElement('div'); toast.className = 'app-toast app-toast-info'; toast.setAttribute('role', 'status'); toast.innerHTML = `<span class="app-toast-icon">i</span><div class="app-toast-message">${text}</div>`; stack.append(toast); setTimeout(() => toast.remove(), 7000); };
+    document.querySelectorAll('form[data-geo-form]').forEach((form) => form.addEventListener('submit', async (event) => {
+        if (navigator.onLine) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const button = form.querySelector('button[type="submit"]');
+        if (button) button.disabled = true;
+        try { await queueAttendance(form); offlineMessage('Pointage enregistré sur cet appareil. Il sera synchronisé dès le retour de la connexion.'); } catch (error) { if (button) button.disabled = false; offlineMessage('Impossible de conserver ce pointage hors connexion.'); }
+    }, true));
+    window.addEventListener('online', () => window.spisakServiceWorker?.active?.postMessage({ type: 'SYNC_OFFLINE_ATTENDANCE' }));
     const currentPath = window.location.pathname.replace(/\/$/, '') || '/';
     document.querySelectorAll('[data-app-nav]').forEach((link) => {
         const targetPath = new URL(link.href, window.location.origin).pathname.replace(/\/$/, '') || '/';
@@ -6,6 +42,26 @@ document.addEventListener('DOMContentLoaded', () => {
         link.classList.toggle('is-active', isActive);
         if (isActive) link.setAttribute('aria-current', 'page');
     });
+    const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+    const sidebarStorageKey = 'spisak.sidebar.hidden';
+    const updateSidebarToggle = () => {
+        const hidden = document.body.classList.contains('app-sidebar-hidden');
+        if (!sidebarToggle) return;
+        sidebarToggle.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+        sidebarToggle.setAttribute('title', hidden ? 'Afficher le menu' : 'Masquer le menu');
+        sidebarToggle.setAttribute('aria-label', hidden ? 'Afficher le menu' : 'Masquer le menu');
+    };
+    if (sidebarToggle) {
+        try {
+            if (window.localStorage.getItem(sidebarStorageKey) === '1') document.body.classList.add('app-sidebar-hidden');
+        } catch (error) { /* Le stockage local peut être désactivé. */ }
+        updateSidebarToggle();
+        sidebarToggle.addEventListener('click', () => {
+            const hidden = document.body.classList.toggle('app-sidebar-hidden');
+            try { window.localStorage.setItem(sidebarStorageKey, hidden ? '1' : '0'); } catch (error) { /* Ignorer les restrictions du navigateur. */ }
+            updateSidebarToggle();
+        });
+    }
     document.querySelectorAll('.mobile-menu-panel a').forEach((link) => {
         link.addEventListener('click', () => { link.closest('details')?.removeAttribute('open'); });
     });

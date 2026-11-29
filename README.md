@@ -139,6 +139,8 @@ WEBAUTHN_ORIGIN=https://spisak.test
 
 L’enregistrement se fait depuis `/profile` et la connexion depuis `/login`. Le mot de passe reste disponible comme solution de secours.
 
+Depuis `/profile`, chaque utilisateur peut également téléverser son image de profil au format JPG, PNG ou WebP (2 Mo maximum). L’image est redimensionnée, renommée de manière aléatoire et conservée hors du dossier public.
+
 ## Phase 3 — Référentiels et gestion du personnel
 
 La migration `003_create_personnel_referentials.sql` ajoute le socle métier suivant :
@@ -287,6 +289,14 @@ Routes disponibles :
 Les corrections de pointage sont demandées depuis l’historique individuel et traitées depuis `/admin/attendance`. Une approbation applique les heures demandées et recalcule automatiquement retard, départ anticipé et durée travaillée.
 
 La position GPS est récupérée côté navigateur lorsque nécessaire, puis la distance est recalculée côté serveur avec la formule de Haversine. Le script `cron/close_attendance.php` marque les employés absents d’un jour travaillé et signale les départs oubliés.
+
+## Phase 7 - PWA et mode hors-ligne
+
+Spisak est installable depuis un navigateur compatible via [`manifest.json`](public/manifest.json). Le service worker [`sw.js`](public/sw.js) met en cache uniquement les ressources publiques et affiche [`offline.html`](public/offline.html) lorsque le réseau est indisponible ; les pages authentifiées et leurs données ne sont jamais conservées dans le cache.
+
+Sur `/attendance`, un pointage mobile effectué sans réseau est placé dans une file IndexedDB locale. Il est envoyé automatiquement au retour de la connexion, via Background Sync ou l'événement `online`. Le serveur conserve l'horodatage client, limite son écart à 24 heures dans le passé et 5 minutes dans le futur, et marque le pointage `synced_offline = 1` avec une revue `pending` visible dans le pointage de masse.
+
+L'installation, le GPS et la synchronisation nécessitent HTTPS en production (localhost reste accepté pour le développement). Les notifications Push ne sont pas activées dans cette phase.
 
 ## Structure
 

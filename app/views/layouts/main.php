@@ -4,9 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#17324d">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title><?= htmlspecialchars(($title ?? 'Spisak') . ' · Spisak', ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/css/app.css" rel="stylesheet">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/assets/images/pwa-icon-192.png">
 </head>
 <?php $isAuthenticated = \App\Core\Auth::check(); ?>
 <body class="<?= $isAuthenticated ? 'app-body app-authenticated' : 'app-body' ?>">
@@ -15,14 +19,14 @@
         <a class="navbar-brand" href="/" aria-label="Spisak ERP, accueil"><img class="brand-logo" src="/assets/images/logo.png" alt="Spisak ERP"></a>
         <?php if (\App\Core\Auth::check()): ?>
             <div class="app-topbar-context"><span>Plateforme humanitaire</span><strong><?= htmlspecialchars($title ?? 'Espace de travail', ENT_QUOTES, 'UTF-8') ?></strong></div>
-            <div class="app-topbar-actions"><span class="app-topbar-user"><span class="app-topbar-avatar" aria-hidden="true"><?= htmlspecialchars(strtoupper(substr((string) (\App\Core\Auth::user()['full_name'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8') ?></span><span><?= htmlspecialchars((string) (\App\Core\Auth::user()['full_name'] ?? 'Utilisateur'), ENT_QUOTES, 'UTF-8') ?></span></span><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
+            <div class="app-topbar-actions"><button class="app-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="true" aria-controls="app-sidebar" title="Masquer le menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Masquer le menu</span></button><span class="app-topbar-user"><span class="app-topbar-avatar" aria-hidden="true"><?php if (!empty(\App\Core\Auth::user()['photo_path'])): ?><img src="/profile/photo" alt=""><?php else: ?><?= htmlspecialchars(strtoupper(substr((string) (\App\Core\Auth::user()['full_name'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8') ?><?php endif; ?></span><span><?= htmlspecialchars((string) (\App\Core\Auth::user()['full_name'] ?? 'Utilisateur'), ENT_QUOTES, 'UTF-8') ?></span></span><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <div class="desktop-nav-actions"><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a class="nav-profile" href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <details class="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><div class="mobile-menu-panel"><div class="mobile-menu-title">Menu Spisak</div><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div></details>
         <?php else: ?><div class="d-flex align-items-center gap-3"><a href="/guide">Guide utilisateur</a><a class="nav-login" href="/login">Connexion</a></div><?php endif; ?>
     </div></nav>
     <?php if ($isAuthenticated): ?>
         <div class="app-shell">
-            <aside class="app-sidebar" aria-label="Navigation principale">
+            <aside id="app-sidebar" class="app-sidebar" aria-label="Navigation principale">
                 <div class="app-sidebar-label">Espace de travail</div>
                 <nav class="app-sidebar-nav">
                     <a data-app-nav href="/dashboard"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><span>Tableau de bord</span></a>
@@ -37,6 +41,7 @@
             <div class="app-workspace">
     <?php endif; ?>
     <?php $flashMessages = $flash ?? \App\Core\Flash::consume(); ?>
+    <div class="pwa-install-banner" data-pwa-install><span><strong>Installer Spisak</strong><small data-pwa-install-help>Accès rapide et pointage terrain, même avec une connexion instable.</small></span><button type="button" class="btn btn-primary btn-sm" data-pwa-install-button>Installer</button><button type="button" class="pwa-install-close" data-pwa-install-close aria-label="Fermer">×</button></div>
     <?php if ($flashMessages): ?><div class="toast-stack" aria-live="polite" aria-atomic="true">
         <?php foreach ($flashMessages as $message): ?>
             <?php $toastType = in_array($message['type'], ['success', 'danger', 'warning', 'info'], true) ? $message['type'] : 'info'; ?>

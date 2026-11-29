@@ -111,6 +111,8 @@ $router->post('/attendance/qr/employee/{id}/clock', [$attendanceController, 'qrE
 $router->get('/attendance/qr/site', [$attendanceController, 'siteScan']);
 $router->post('/attendance/qr/site/clock', [$attendanceController, 'siteScanClock']);
 $router->get('/profile', [$profileController, 'show']);
+$router->get('/profile/photo', [$profileController, 'photo']);
+$router->post('/profile/photo', [$profileController, 'photoUpload']);
 $router->post('/profile/password', [$profileController, 'password']);
 $router->post('/profile/passkeys/options', [$webAuthnController, 'registrationOptions']);
 $router->post('/profile/passkeys/register', [$webAuthnController, 'register']);

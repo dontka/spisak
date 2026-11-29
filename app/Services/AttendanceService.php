@@ -109,9 +109,10 @@ final class AttendanceService
         }
     }
 
-    public function recordArrival(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null): array
+    public function recordArrival(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null, ?string $clientTimestamp = null, bool $syncedOffline = false): array
     {
-        $date = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d');
+        $eventTime = $this->eventTime($clientTimestamp, $syncedOffline);
+        $date = $eventTime->format('Y-m-d');
         $this->pdo->beginTransaction();
         try {
             $context = $this->today($employeeId, $date);
@@ -122,9 +123,9 @@ final class AttendanceService
                 throw new \InvalidArgumentException('L’arrivée est déjà enregistrée pour aujourd’hui.');
             }
             $geo = $this->geoStatus($context['day']['employee'], $latitude, $longitude);
-            $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
+            $now = $eventTime->format('Y-m-d H:i:s');
             try {
-                $this->save($employeeId, $date, $now, null, $source, $userId, $latitude, $longitude, $geo, null);
+                $this->save($employeeId, $date, $now, null, $source, $userId, $latitude, $longitude, $geo, null, 0, null, $syncedOffline, $syncedOffline ? $now : null);
             } catch (\PDOException $exception) {
                 if ((string) $exception->getCode() === '23000') {
                     throw new \InvalidArgumentException('L’arrivée vient d’être enregistrée par une autre action.');
@@ -142,9 +143,10 @@ final class AttendanceService
         }
     }
 
-    public function recordDeparture(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null): array
+    public function recordDeparture(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null, ?string $clientTimestamp = null, bool $syncedOffline = false): array
     {
-        $date = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d');
+        $eventTime = $this->eventTime($clientTimestamp, $syncedOffline);
+        $date = $eventTime->format('Y-m-d');
         $this->pdo->beginTransaction();
         try {
             $attendance = $this->findForUpdate($employeeId, $date);
@@ -156,9 +158,9 @@ final class AttendanceService
             }
             $employee = $this->employee($employeeId);
             $geo = $this->geoStatus($employee ?: [], $latitude, $longitude);
-            $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
-            $statement = $this->pdo->prepare('UPDATE attendances SET check_out = :check_out, source = :source, recorded_by = :recorded_by, latitude = COALESCE(:latitude, latitude), longitude = COALESCE(:longitude, longitude), geo_status = :geo_status WHERE id = :id');
-            $statement->execute(['check_out' => $now, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geo, 'id' => $attendance['id']]);
+            $now = $eventTime->format('Y-m-d H:i:s');
+            $statement = $this->pdo->prepare('UPDATE attendances SET check_out = :check_out, source = :source, recorded_by = :recorded_by, latitude = COALESCE(:latitude, latitude), longitude = COALESCE(:longitude, longitude), geo_status = :geo_status, synced_offline = :synced_offline, client_timestamp = COALESCE(:client_timestamp, client_timestamp), offline_review_status = :offline_review_status WHERE id = :id');
+            $statement->execute(['check_out' => $now, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geo, 'synced_offline' => $syncedOffline ? 1 : 0, 'client_timestamp' => $syncedOffline ? $now : null, 'offline_review_status' => $syncedOffline ? 'pending' : 'reviewed', 'id' => $attendance['id']]);
             $this->recalculate($employeeId, $date);
             Audit::log($this->pdo, 'attendance.departure', 'attendance', $employeeId . ':' . $date, ['source' => $source, 'geo_status' => $geo]);
             $updated = $this->find($employeeId, $date) ?? [];
@@ -225,19 +227,31 @@ final class AttendanceService
         $statement->execute(['status' => $status, 'worked_minutes' => $metrics['worked_minutes'], 'late_minutes' => $metrics['late_minutes'], 'early_leave_minutes' => $metrics['early_leave_minutes'], 'id' => $attendance['id']]);
     }
 
-    private function save(int $employeeId, string $date, ?string $checkIn, ?string $checkOut, string $source, int $userId, ?float $latitude, ?float $longitude, string $geoStatus, ?string $note, int $breakMinutes = 0, ?string $status = null): void
+    private function save(int $employeeId, string $date, ?string $checkIn, ?string $checkOut, string $source, int $userId, ?float $latitude, ?float $longitude, string $geoStatus, ?string $note, int $breakMinutes = 0, ?string $status = null, bool $syncedOffline = false, ?string $clientTimestamp = null): void
     {
         $existing = $this->find($employeeId, $date);
         if ($existing) {
-            $statement = $this->pdo->prepare('UPDATE attendances SET check_in=:check_in,check_out=:check_out,break_minutes=:break_minutes,source=:source,recorded_by=:recorded_by,latitude=:latitude,longitude=:longitude,geo_status=:geo_status,note=:note' . ($status ? ',status=:status' : '') . ' WHERE id=:id');
+            $statement = $this->pdo->prepare('UPDATE attendances SET check_in=:check_in,check_out=:check_out,break_minutes=:break_minutes,source=:source,recorded_by=:recorded_by,latitude=:latitude,longitude=:longitude,geo_status=:geo_status,note=:note,synced_offline=:synced_offline,client_timestamp=:client_timestamp,offline_review_status=:offline_review_status' . ($status ? ',status=:status' : '') . ' WHERE id=:id');
             $data = compact('checkIn', 'checkOut', 'breakMinutes', 'source', 'userId', 'latitude', 'longitude', 'geoStatus', 'note');
-            $data = ['check_in' => $checkIn, 'check_out' => $checkOut, 'break_minutes' => $breakMinutes, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geoStatus, 'note' => $note, 'id' => $existing['id']];
+            $data = ['check_in' => $checkIn, 'check_out' => $checkOut, 'break_minutes' => $breakMinutes, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geoStatus, 'note' => $note, 'synced_offline' => $syncedOffline ? 1 : 0, 'client_timestamp' => $clientTimestamp, 'offline_review_status' => $syncedOffline ? 'pending' : 'reviewed', 'id' => $existing['id']];
             if ($status) $data['status'] = $status;
             $statement->execute($data);
             return;
         }
-        $statement = $this->pdo->prepare('INSERT INTO attendances (employee_id,work_date,check_in,check_out,break_minutes,status,source,recorded_by,latitude,longitude,geo_status,note) VALUES (:employee_id,:work_date,:check_in,:check_out,:break_minutes,:status,:source,:recorded_by,:latitude,:longitude,:geo_status,:note)');
-        $statement->execute(['employee_id' => $employeeId, 'work_date' => $date, 'check_in' => $checkIn, 'check_out' => $checkOut, 'break_minutes' => $breakMinutes, 'status' => $status ?: 'absent', 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geoStatus, 'note' => $note]);
+        $statement = $this->pdo->prepare('INSERT INTO attendances (employee_id,work_date,check_in,check_out,break_minutes,status,source,recorded_by,synced_offline,client_timestamp,offline_review_status,latitude,longitude,geo_status,note) VALUES (:employee_id,:work_date,:check_in,:check_out,:break_minutes,:status,:source,:recorded_by,:synced_offline,:client_timestamp,:offline_review_status,:latitude,:longitude,:geo_status,:note)');
+        $statement->execute(['employee_id' => $employeeId, 'work_date' => $date, 'check_in' => $checkIn, 'check_out' => $checkOut, 'break_minutes' => $breakMinutes, 'status' => $status ?: 'absent', 'source' => $source, 'recorded_by' => $userId, 'synced_offline' => $syncedOffline ? 1 : 0, 'client_timestamp' => $clientTimestamp, 'offline_review_status' => $syncedOffline ? 'pending' : 'reviewed', 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geoStatus, 'note' => $note]);
+    }
+
+    private function eventTime(?string $clientTimestamp, bool $syncedOffline): \DateTimeImmutable
+    {
+        $now = new \DateTimeImmutable('now', $this->timezone);
+        if (!$syncedOffline) return $now;
+        if (!$clientTimestamp) throw new \InvalidArgumentException('Horodatage hors ligne manquant.');
+        try { $event = new \DateTimeImmutable($clientTimestamp); } catch (\Exception) { throw new \InvalidArgumentException('Horodatage hors ligne invalide.'); }
+        $event = $event->setTimezone($this->timezone);
+        $drift = $event->getTimestamp() - $now->getTimestamp();
+        if ($drift > 300 || $drift < -86400) throw new \InvalidArgumentException('Le pointage hors ligne doit dater des dernières 24 heures et ne peut pas être futur.');
+        return $event;
     }
 
     private function dayContext(array $employee, string $date): array
