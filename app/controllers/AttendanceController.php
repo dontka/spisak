@@ -1,0 +1,202 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\Auth;
+use App\Core\Csrf;
+use App\Core\Flash;
+use App\Core\View;
+use App\Services\AttendanceService;
+use App\Services\QrTokenService;
+use Endroid\QrCode\Builder\Builder;
+use Endroid\QrCode\ErrorCorrectionLevel;
+use Endroid\QrCode\Encoding\Encoding;
+use Endroid\QrCode\Writer\PngWriter;
+use PDO;
+
+final class AttendanceController
+{
+    private AttendanceService $attendance;
+    private QrTokenService $qrTokens;
+
+    public function __construct(private PDO $pdo, array $config)
+    {
+        $this->attendance = new AttendanceService($pdo, new \DateTimeZone($config['timezone'] ?? 'Africa/Lubumbashi'));
+        $this->qrTokens = new QrTokenService($pdo, (string) ($config['url'] ?? 'http://localhost'), new \DateTimeZone($config['timezone'] ?? 'Africa/Lubumbashi'));
+    }
+
+    public function mobile(): string
+    {
+        Auth::requirePermission('attendance.view');
+        $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+        if (!$employee) return View::render('attendance/not-linked', ['title' => 'Pointage indisponible']);
+        $month = (string) ($_GET['month'] ?? date('Y-m'));
+        return View::render('attendance/mobile', ['title' => 'Mon pointage', 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'history' => $this->attendance->history((int) $employee['id'], $month), 'month' => $month]);
+    }
+
+    public function clockIn(): string
+    {
+        return $this->clock('in');
+    }
+
+    public function clockOut(): string
+    {
+        return $this->clock('out');
+    }
+
+    private function clock(string $direction): string
+    {
+        Auth::requirePermission('attendance.create');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+        if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas encore lié à un employé.');
+        try {
+            $latitude = isset($_POST['latitude']) && $_POST['latitude'] !== '' ? (float) $_POST['latitude'] : null;
+            $longitude = isset($_POST['longitude']) && $_POST['longitude'] !== '' ? (float) $_POST['longitude'] : null;
+            if ($direction === 'in') $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], 'mobile', $latitude, $longitude);
+            else $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], 'mobile', $latitude, $longitude);
+            Flash::add('success', $direction === 'in' ? 'Arrivée enregistrée.' : 'Départ enregistré.');
+        } catch (\InvalidArgumentException $exception) {
+            Flash::add('danger', $exception->getMessage());
+        }
+        header('Location: /attendance');
+        exit;
+    }
+
+    public function admin(): string
+    {
+        Auth::requirePermission('attendance.view');
+        $date = (string) ($_GET['date'] ?? date('Y-m-d'));
+        $dateObject = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (!$dateObject || $dateObject->format('Y-m-d') !== $date) $date = date('Y-m-d');
+        $where = ['e.status = "active"']; $params = ['work_date' => $date];
+        foreach (['department_id' => 'e.department_id', 'office_id' => 'e.office_id'] as $key => $column) {
+            if ((int) ($_GET[$key] ?? 0) > 0) { $where[] = $column . ' = :' . $key; $params[$key] = (int) $_GET[$key]; }
+        }
+        if ((int) ($_GET['project_id'] ?? 0) > 0) { $where[] = 'EXISTS (SELECT 1 FROM employee_projects epf WHERE epf.employee_id=e.id AND epf.project_id=:project_id)'; $params['project_id'] = (int) $_GET['project_id']; }
+        $sql = 'SELECT e.id,e.matricule,e.first_name,e.last_name,e.job_title,d.name AS department_name,o.name AS office_name,a.id AS attendance_id,a.check_in,a.check_out,a.status,a.late_minutes,a.early_leave_minutes,a.worked_minutes,a.note FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date=:work_date WHERE ' . implode(' AND ', $where) . ' ORDER BY e.last_name,e.first_name';
+        $statement = $this->pdo->prepare($sql); $statement->execute($params);
+        $corrections = $this->pdo->query('SELECT c.*, e.first_name, e.last_name, e.matricule, a.work_date FROM attendance_corrections c INNER JOIN employees e ON e.id=c.employee_id INNER JOIN attendances a ON a.id=c.attendance_id WHERE c.status="pending" ORDER BY c.created_at')->fetchAll();
+        return View::render('attendance/admin', ['title' => 'Pointage de masse', 'employees' => $statement->fetchAll(), 'corrections' => $corrections, 'date' => $date, 'filters' => $_GET, 'departments' => $this->pdo->query('SELECT id,name FROM departments WHERE status="active" ORDER BY name')->fetchAll(), 'offices' => $this->pdo->query('SELECT id,name FROM offices WHERE status="active" ORDER BY name')->fetchAll(), 'projects' => $this->pdo->query('SELECT id,code,name FROM projects WHERE status IN ("draft","active") ORDER BY name')->fetchAll()]);
+    }
+
+    public function saveManual(): string
+    {
+        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        try {
+            $this->attendance->recordManual((int) $_POST['employee_id'], (int) Auth::user()['id'], (string) $_POST['work_date'], (string) $_POST['status'], trim((string) ($_POST['check_in'] ?? '')) ?: null, trim((string) ($_POST['check_out'] ?? '')) ?: null, (int) ($_POST['break_minutes'] ?? 0), trim((string) ($_POST['note'] ?? '')) ?: null);
+            Flash::add('success', 'Pointage enregistré.');
+        } catch (\InvalidArgumentException $exception) { Flash::add('danger', $exception->getMessage()); }
+        header('Location: /admin/attendance?' . http_build_query(['date' => $_POST['work_date'] ?? date('Y-m-d')])); exit;
+    }
+
+    public function requestCorrection(): string
+    {
+        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+        if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas lié à un employé.');
+        $attendanceId = (int) ($_POST['attendance_id'] ?? 0);
+        $attendanceStatement = $this->pdo->prepare('SELECT * FROM attendances WHERE id=:id AND employee_id=:employee_id');
+        $attendanceStatement->execute(['id' => $attendanceId, 'employee_id' => $employee['id']]);
+        $attendance = $attendanceStatement->fetch();
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+        if (!$attendance || $reason === '') throw new \InvalidArgumentException('Pointage ou motif invalide.');
+        $toDateTime = static function (string $date, mixed $time): ?string { $time = trim((string) $time); return $time === '' ? null : $date . ' ' . (strlen($time) === 5 ? $time . ':00' : $time); };
+        $statement = $this->pdo->prepare('INSERT INTO attendance_corrections (attendance_id,employee_id,requested_by,requested_check_in,requested_check_out,reason) VALUES (:attendance_id,:employee_id,:requested_by,:requested_check_in,:requested_check_out,:reason)');
+        $statement->execute(['attendance_id' => $attendanceId, 'employee_id' => $employee['id'], 'requested_by' => Auth::user()['id'], 'requested_check_in' => $toDateTime($attendance['work_date'], $_POST['check_in'] ?? ''), 'requested_check_out' => $toDateTime($attendance['work_date'], $_POST['check_out'] ?? ''), 'reason' => $reason]);
+        Flash::add('success', 'Demande de correction envoyée.'); header('Location: /attendance/history'); exit;
+    }
+
+    public function reviewCorrection(array $params): string
+    {
+        Auth::requirePermission('attendance.correct'); Csrf::validate($_POST['_csrf'] ?? null);
+        try { $this->attendance->reviewCorrection((int) $params['id'], (int) Auth::user()['id'], (string) ($_POST['decision'] ?? ''), trim((string) ($_POST['reviewer_note'] ?? '')) ?: null); Flash::add('success', 'Correction traitée.'); } catch (\InvalidArgumentException $exception) { Flash::add('danger', $exception->getMessage()); }
+        header('Location: /admin/attendance'); exit;
+    }
+
+    public function history(array $params): string
+    {
+        Auth::requirePermission('attendance.view');
+        $employeeId = (int) ($params['id'] ?? 0);
+        if ($employeeId === 0) {
+            $linkedEmployee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+            $employeeId = (int) ($linkedEmployee['id'] ?? 0);
+        }
+        $employee = $this->findEmployee($employeeId);
+        if (!$employee) { http_response_code(404); return View::render('errors/404', ['title' => 'Employé introuvable']); }
+        $month = (string) ($_GET['month'] ?? date('Y-m'));
+        return View::render('attendance/history', ['title' => 'Historique des présences', 'employee' => $employee, 'history' => $this->attendance->history($employeeId, $month), 'month' => $month]);
+    }
+
+    public function qrEmployee(array $params): string
+    {
+        Auth::requirePermission('attendance.create');
+        $employee = $this->findEmployee((int) ($params['id'] ?? 0));
+        $token = (string) ($_GET['token'] ?? '');
+        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? ''), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
+        if (!$employee || !hash_equals($expected, $token)) { http_response_code(403); return View::render('errors/403', ['title' => 'QR invalide']); }
+        return View::render('attendance/qr', ['title' => 'Pointage QR', 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'token' => $token]);
+    }
+
+    public function qrEmployeeClock(array $params): string
+    {
+        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        $employee = $this->findEmployee((int) ($params['id'] ?? 0)); $token = (string) ($_POST['token'] ?? '');
+        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? ''), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
+        if (!$employee || !hash_equals($expected, $token)) throw new \InvalidArgumentException('QR invalide.');
+        try {
+            $today = $this->attendance->today((int) $employee['id']);
+            if (!empty($today['attendance']['check_in']) && empty($today['attendance']['check_out'])) $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], 'qr_employee');
+            else $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], 'qr_employee');
+            Flash::add('success', 'Pointage QR enregistré.');
+        } catch (\InvalidArgumentException $exception) { Flash::add('danger', $exception->getMessage()); }
+        header('Location: /attendance/qr/employee/' . (int) $employee['id'] . '?token=' . rawurlencode($token)); exit;
+    }
+
+    public function siteQr(): string
+    {
+        Auth::requirePermission('attendance.create');
+        $offices = $this->pdo->query('SELECT id,name FROM offices WHERE status="active" ORDER BY name')->fetchAll();
+        $tokenData = null; $qrData = null;
+        $officeId = (int) ($_GET['office_id'] ?? 0);
+        if ($officeId > 0) {
+            $tokenData = $this->qrTokens->createSiteToken((int) Auth::user()['id'], $officeId);
+            $result = (new Builder(writer: new PngWriter()))->build(data: $tokenData['url'], encoding: new Encoding('UTF-8'), errorCorrectionLevel: ErrorCorrectionLevel::High, size: 420, margin: 12);
+            $qrData = 'data:image/png;base64,' . base64_encode($result->getString());
+        }
+        return View::render('attendance/site-qr', ['title' => 'QR du site', 'offices' => $offices, 'tokenData' => $tokenData, 'qrData' => $qrData]);
+    }
+
+    public function siteScan(): string
+    {
+        Auth::requirePermission('attendance.create');
+        $raw = (string) ($_GET['token'] ?? '');
+        $token = $this->qrTokens->validateSiteToken($raw);
+        $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+        if (!$token || !$employee) { http_response_code(403); return View::render('errors/403', ['title' => 'QR du site invalide']); }
+        return View::render('attendance/site-scan', ['title' => 'Pointage du site', 'token' => $raw, 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'expiresAt' => $token['expires_at']]);
+    }
+
+    public function siteScanClock(): string
+    {
+        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        $raw = (string) ($_POST['token'] ?? '');
+        if (!$this->qrTokens->validateSiteToken($raw)) throw new \InvalidArgumentException('Le QR du site a expiré.');
+        $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
+        if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas lié à un employé.');
+        try {
+            $today = $this->attendance->today((int) $employee['id']);
+            if (!empty($today['attendance']['check_in']) && empty($today['attendance']['check_out'])) $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], 'qr_site');
+            else $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], 'qr_site');
+            Flash::add('success', 'Pointage du site enregistré.');
+        } catch (\InvalidArgumentException $exception) { Flash::add('danger', $exception->getMessage()); }
+        header('Location: /attendance/qr/site?token=' . rawurlencode($raw)); exit;
+    }
+
+    private function findEmployee(int $id): ?array
+    {
+        $statement = $this->pdo->prepare('SELECT e.*, d.name AS department_name, o.name AS office_name, pt.name AS type_name FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id INNER JOIN personnel_types pt ON pt.id=e.personnel_type_id WHERE e.id=:id');
+        $statement->execute(['id' => $id]); return $statement->fetch() ?: null;
+    }
+}

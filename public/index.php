@@ -1,0 +1,131 @@
+<?php
+declare(strict_types=1);
+
+use App\Core\ErrorHandler;
+use App\Core\Auth;
+use App\Core\Database;
+use App\Core\Flash;
+use App\Core\Router;
+use App\Core\View;
+use App\Controllers\AuthController;
+use App\Controllers\ProfileController;
+use App\Controllers\UserController;
+use App\Controllers\WebAuthnController;
+use App\Controllers\EmployeeController;
+use App\Controllers\ReferentialController;
+use App\Controllers\AttendanceController;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+// Le serveur PHP intégré utilise ce fichier comme routeur. Les ressources
+// existantes doivent rester servies directement par le serveur.
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$requestedFile = realpath(__DIR__ . str_replace('/', DIRECTORY_SEPARATOR, $requestPath));
+$publicRoot = realpath(__DIR__);
+if ($requestPath !== '/' && $requestedFile !== false && $publicRoot !== false && is_file($requestedFile) && str_starts_with($requestedFile, $publicRoot . DIRECTORY_SEPARATOR)) {
+    return false;
+}
+
+$config = require dirname(__DIR__) . '/app/config/config.php';
+
+// Les navigateurs acceptent WebAuthn sur localhost, mais peuvent refuser
+// une adresse IP comme identifiant RP. En local, conserver une URL stable.
+$requestHost = $_SERVER['HTTP_HOST'] ?? '';
+$configuredRpId = trim((string) ($_ENV['WEBAUTHN_RP_ID'] ?? ''));
+if (($config['env'] ?? 'local') === 'local' && $configuredRpId === '' && preg_match('/^(?:127\.0\.0\.1|\[::1\]|::1)(?::(\d+))?$/', $requestHost, $matches) === 1) {
+    $port = isset($matches[1]) ? ':' . $matches[1] : '';
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    header('Location: ' . $scheme . '://localhost' . $port . ($_SERVER['REQUEST_URI'] ?? '/'), true, 302);
+    exit;
+}
+ErrorHandler::register($config);
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_set_cookie_params([
+        'httponly' => true,
+        'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'samesite' => 'Lax',
+    ]);
+    session_start();
+}
+
+$pdo = Database::connection($config);
+Auth::configure($pdo);
+$authController = new AuthController($pdo, $config);
+$userController = new UserController($pdo);
+$profileController = new ProfileController($pdo);
+$webAuthnController = new WebAuthnController($pdo, $config);
+$employeeController = new EmployeeController($pdo);
+$referentialController = new ReferentialController($pdo);
+$attendanceController = new AttendanceController($pdo, $config);
+$router = new Router();
+$router->get('/', static fn (): string => View::render('home', [
+    'title' => 'Accueil',
+    'flash' => Flash::consume(),
+]));
+$router->get('/guide', static fn (): string => View::render('guide', ['title' => 'Guide utilisateur']));
+$router->get('/health', static fn (): string => json_encode([
+    'app' => $config['name'],
+    'status' => 'ok',
+    'timestamp' => date(DATE_ATOM),
+], JSON_THROW_ON_ERROR));
+$router->get('/login', [$authController, 'showLogin']);
+$router->post('/login', [$authController, 'login']);
+$router->post('/passkeys/options', [$webAuthnController, 'loginOptions']);
+$router->post('/passkeys/login', [$webAuthnController, 'login']);
+$router->post('/logout', [$authController, 'logout']);
+$router->get('/forgot-password', [$authController, 'showForgotPassword']);
+$router->post('/forgot-password', [$authController, 'forgotPassword']);
+$router->get('/reset-password', [$authController, 'showResetPassword']);
+$router->post('/reset-password', [$authController, 'resetPassword']);
+$router->get('/dashboard', static function (): string {
+    Auth::requireLogin();
+    return View::render('dashboard', ['title' => 'Tableau de bord', 'user' => Auth::user()]);
+});
+$router->get('/attendance', [$attendanceController, 'mobile']);
+$router->get('/attendance/history', [$attendanceController, 'history']);
+$router->post('/attendance/corrections', [$attendanceController, 'requestCorrection']);
+$router->post('/attendance/clock-in', [$attendanceController, 'clockIn']);
+$router->post('/attendance/clock-out', [$attendanceController, 'clockOut']);
+$router->get('/attendance/qr/employee/{id}', [$attendanceController, 'qrEmployee']);
+$router->post('/attendance/qr/employee/{id}/clock', [$attendanceController, 'qrEmployeeClock']);
+$router->get('/attendance/qr/site', [$attendanceController, 'siteScan']);
+$router->post('/attendance/qr/site/clock', [$attendanceController, 'siteScanClock']);
+$router->get('/profile', [$profileController, 'show']);
+$router->post('/profile/password', [$profileController, 'password']);
+$router->post('/profile/passkeys/options', [$webAuthnController, 'registrationOptions']);
+$router->post('/profile/passkeys/register', [$webAuthnController, 'register']);
+$router->post('/profile/passkeys/{id}/delete', [$webAuthnController, 'remove']);
+$router->get('/admin/users', [$userController, 'index']);
+$router->get('/admin/users/create', [$userController, 'create']);
+$router->post('/admin/users/store', [$userController, 'store']);
+$router->get('/admin/users/bulk-link', [$userController, 'bulkCreate']);
+$router->post('/admin/users/bulk-link', [$userController, 'bulkStore']);
+$router->get('/admin/users/{id}/edit', [$userController, 'edit']);
+$router->post('/admin/users/{id}/update', [$userController, 'update']);
+$router->post('/admin/users/{id}/toggle', [$userController, 'toggle']);
+$router->get('/admin/referentials', [$referentialController, 'index']);
+$router->post('/admin/referentials/save', [$referentialController, 'save']);
+$router->get('/admin/referentials/{kind}/{id}/edit', [$referentialController, 'edit']);
+$router->post('/admin/referentials/{kind}/{id}/delete', [$referentialController, 'delete']);
+$router->get('/admin/employees', [$employeeController, 'index']);
+$router->get('/admin/employees/create', [$employeeController, 'create']);
+$router->post('/admin/employees/store', [$employeeController, 'store']);
+$router->post('/admin/employees/import', [$employeeController, 'import']);
+$router->get('/admin/employees/export', [$employeeController, 'export']);
+$router->get('/admin/projects/{id}/assignments', [$employeeController, 'projectAssignments']);
+$router->get('/admin/employees/{id}/show', [$employeeController, 'show']);
+$router->get('/admin/employees/{id}/attendance', [$attendanceController, 'history']);
+$router->get('/admin/employees/{id}/photo', [$employeeController, 'photo']);
+$router->get('/admin/employees/{id}/badge.png', [$employeeController, 'badgePng']);
+$router->get('/admin/employees/{id}/badge.pdf', [$employeeController, 'badgePdf']);
+$router->get('/admin/employees/{id}/edit', [$employeeController, 'edit']);
+$router->post('/admin/employees/{id}/update', [$employeeController, 'update']);
+$router->post('/admin/employees/{id}/assign', [$employeeController, 'assign']);
+$router->post('/admin/employees/{id}/assignments/{assignment_id}/delete', [$employeeController, 'unassign']);
+$router->get('/admin/attendance', [$attendanceController, 'admin']);
+$router->post('/admin/attendance/save', [$attendanceController, 'saveManual']);
+$router->get('/admin/attendance/site-qr', [$attendanceController, 'siteQr']);
+$router->post('/admin/attendance/corrections/{id}', [$attendanceController, 'reviewCorrection']);
+
+echo $router->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');

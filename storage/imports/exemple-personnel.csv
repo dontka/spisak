@@ -1,0 +1,9 @@
+matricule;first_name;last_name;job_title;personnel_type;email;phone
+EMP-TEST-001;Amina;KABILA;Assistante administrative;employe;amina.kabila@example.org;+243810000001
+EMP-TEST-002;Patrick;MUKENDI;Coordinateur terrain;employe;patrick.mukendi@example.org;+243810000002
+EMP-TEST-003;Sarah;ILUNGA;Chargée de suivi MEAL;employe;sarah.ilunga@example.org;+243810000003
+VOL-TEST-001;David;KASONGO;Animateur communautaire;volontaire;david.kasongo@example.org;+243810000004
+VOL-TEST-002;Grace;MBUYI;Assistante projet;volontaire;grace.mbuyi@example.org;+243810000005
+CON-TEST-001;Jean;TSHIMANGA;Consultant logistique;consultant;jean.tshimanga@example.org;+243810000006
+STG-TEST-001;Ruth;KALALA;Stagiaire RH;stagiaire;ruth.kalala@example.org;+243810000007
+JOU-TEST-001;Michel;KABONGO;Chauffeur;journalier;michel.kabongo@example.org;+243810000008

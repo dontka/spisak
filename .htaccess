@@ -1,0 +1,6 @@
+Options -Indexes
+
+# Le dossier public/ est la racine recommandée du serveur web.
+RewriteEngine On
+RewriteRule ^$ public/ [L]
+RewriteRule ^(app|database|cron|storage|tests|vendor)(/|$) - [F,L]

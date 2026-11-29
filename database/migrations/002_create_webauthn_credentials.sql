@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS webauthn_credentials (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    credential_id VARBINARY(255) NOT NULL,
+    public_key BLOB NOT NULL,
+    user_handle VARBINARY(64) NOT NULL,
+    aaguid CHAR(36) NOT NULL,
+    attestation_type VARCHAR(32) NOT NULL DEFAULT 'none',
+    sign_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    transports JSON NULL,
+    name VARCHAR(120) NOT NULL DEFAULT 'Passkey',
+    backup_eligible TINYINT(1) NULL,
+    backup_status TINYINT(1) NULL,
+    uv_initialized TINYINT(1) NULL,
+    last_used_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_webauthn_credential_id (credential_id),
+    KEY idx_webauthn_credentials_user (user_id),
+    CONSTRAINT fk_webauthn_credentials_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

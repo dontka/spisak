@@ -1,0 +1,1 @@
+<div class="empty-state card"><div class="empty-state-icon">!</div><h1 class="h4">Compte non lié</h1><p class="text-muted">Votre compte utilisateur n’est pas encore associé à un dossier employé. Contactez l’administration RH.</p><a class="btn btn-primary" href="/profile">Retour au profil</a></div>
