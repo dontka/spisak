@@ -112,6 +112,10 @@ final class Auth
     public static function requireLogin(): void
     {
         if (!self::check()) {
+            $requestUri = (string) ($_SERVER['REQUEST_URI'] ?? '');
+            if ($requestUri !== '' && !str_starts_with($requestUri, '/login')) {
+                $_SESSION['auth_intended_url'] = $requestUri;
+            }
             Flash::add('warning', 'Veuillez vous connecter pour continuer.');
             header('Location: /login');
             exit;

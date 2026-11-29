@@ -44,7 +44,10 @@ final class AuthController
             exit;
         }
 
-        header('Location: /dashboard');
+        $redirect = (string) ($_SESSION['auth_intended_url'] ?? '/dashboard');
+        unset($_SESSION['auth_intended_url']);
+        if (!str_starts_with($redirect, '/') || str_starts_with($redirect, '//')) $redirect = '/dashboard';
+        header('Location: ' . $redirect);
         exit;
     }
 

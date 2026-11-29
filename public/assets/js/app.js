@@ -4,7 +4,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     let installPrompt = null;
     const installBanner = document.querySelector('[data-pwa-install]');
-    const showInstallBanner = () => { if (installBanner && installPrompt) installBanner.hidden = false; };
+    const installStorageKey = 'spisak.pwa.install.dismissed';
+    const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const isInstallDismissed = () => { try { return window.localStorage.getItem(installStorageKey) === '1'; } catch (error) { return false; } };
+    const hideInstallBanner = () => { if (installBanner) installBanner.hidden = true; };
+    const showInstallBanner = () => { if (installBanner && installPrompt && !isInstallDismissed() && !isStandalone) installBanner.hidden = false; };
+    if (isStandalone || isInstallDismissed()) hideInstallBanner();
     window.addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installPrompt = event; showInstallBanner(); });
     document.querySelector('[data-pwa-install-button]')?.addEventListener('click', async () => {
         if (!installPrompt) {
@@ -12,10 +17,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (help) help.textContent = /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'Sur iPhone/iPad : menu Partager puis « Sur l’écran d’accueil ».' : 'Ouvrez le menu du navigateur puis choisissez « Installer Spisak » ou « Ajouter à l’écran d’accueil ». Cette option apparaît après quelques secondes sur HTTPS.';
             return;
         }
-        installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; if (installBanner) installBanner.hidden = true;
+        installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; hideInstallBanner(); try { window.localStorage.setItem(installStorageKey, '1'); } catch (error) {}
     });
-    document.querySelector('[data-pwa-install-close]')?.addEventListener('click', () => { if (installBanner) installBanner.hidden = true; });
-    window.addEventListener('appinstalled', () => { installPrompt = null; if (installBanner) installBanner.hidden = true; });
+    document.querySelector('[data-pwa-install-close]')?.addEventListener('click', () => { hideInstallBanner(); try { window.localStorage.setItem(installStorageKey, '1'); } catch (error) {} });
+    window.addEventListener('appinstalled', () => { installPrompt = null; hideInstallBanner(); try { window.localStorage.setItem(installStorageKey, '1'); } catch (error) {} });
 
     const queueDb = () => new Promise((resolve, reject) => { const request = indexedDB.open('spisak-offline', 1); request.onupgradeneeded = () => request.result.createObjectStore('attendance-queue', { keyPath: 'id', autoIncrement: true }); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
     const queueAttendance = async (form) => {

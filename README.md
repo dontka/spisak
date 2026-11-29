@@ -288,6 +288,8 @@ Routes disponibles :
 
 Les corrections de pointage sont demandées depuis l’historique individuel et traitées depuis `/admin/attendance`. Une approbation applique les heures demandées et recalcule automatiquement retard, départ anticipé et durée travaillée.
 
+Lorsqu’un employé scanne un QR de site sans être connecté, Spisak conserve l’URL du QR pendant la connexion puis revient automatiquement vers l’autorisation du site. Un 403 lors du scan indique désormais précisément si le QR est expiré, si le compte n’est pas lié à une fiche employé active ou si le QR appartient à un autre bureau.
+
 La position GPS est récupérée côté navigateur lorsque nécessaire, puis la distance est recalculée côté serveur avec la formule de Haversine. Le script `cron/close_attendance.php` marque les employés absents d’un jour travaillé et signale les départs oubliés.
 
 ## Phase 7 - PWA et mode hors-ligne

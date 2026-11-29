@@ -209,7 +209,13 @@ final class AttendanceController
         $raw = (string) ($_GET['token'] ?? '');
         $token = $this->qrTokens->validateSiteToken($raw);
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
-        if (!$token || !$employee || ($token['office_id'] !== null && (int) $token['office_id'] !== (int) $employee['office_id'])) { http_response_code(403); return View::render('errors/403', ['title' => 'QR du site invalide pour ce bureau']); }
+        if (!$token || !$employee || ($token['office_id'] !== null && (int) $token['office_id'] !== (int) $employee['office_id'])) {
+            http_response_code(403);
+            $message = !$employee
+                ? 'Votre compte doit être lié à une fiche employé active avant de scanner le QR du site.'
+                : (!$token ? 'Ce QR du site est expiré, déjà utilisé ou invalide. Demandez un nouveau QR au superviseur.' : 'Ce QR est réservé à un autre bureau. Demandez le QR correspondant à votre bureau.');
+            return View::render('errors/403', ['title' => 'QR du site non autorisé', 'message' => $message]);
+        }
         $_SESSION['attendance_site_access'] = ['user_id' => (int) Auth::user()['id'], 'employee_id' => (int) $employee['id'], 'token_id' => (int) $token['id'], 'office_id' => $token['office_id'] !== null ? (int) $token['office_id'] : null, 'expires_at' => (string) $token['expires_at']];
         Flash::add('success', 'QR validé. Votre espace de pointage est ouvert jusqu’à ' . $token['expires_at'] . '.');
         header('Location: /attendance');

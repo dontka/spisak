@@ -21,6 +21,7 @@ $permissions = [
 ];
 
 $permissions = array_merge($permissions, [
+    ['guide.view', 'Consulter le guide utilisateur'],
     ['reports.view', 'Consulter les rapports'], ['reports.attendance', 'Rapports de presence'],
     ['reports.individual', 'Rapports individuels'], ['reports.project', 'Rapports par projet'],
     ['reports.department', 'Rapports par departement'], ['reports.absenteeism', 'Rapports d absenteisme'],
@@ -62,6 +63,10 @@ foreach ($roleIds as $slug => $roleId) {
     foreach ($granted as $permission) {
         $rolePermissionStatement->execute(['role_id' => $roleId, 'permission_id' => $permissionIds[$permission]]);
     }
+}
+
+foreach ($roleIds as $roleId) {
+    $rolePermissionStatement->execute(['role_id' => $roleId, 'permission_id' => $permissionIds['guide.view']]);
 }
 
 $email = strtolower((string) ($_ENV['ADMIN_EMAIL'] ?? 'admin@spisak.local'));

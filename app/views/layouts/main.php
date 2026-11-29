@@ -22,7 +22,7 @@
             <div class="app-topbar-actions"><button class="app-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="true" aria-controls="app-sidebar" title="Masquer le menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Masquer le menu</span></button><span class="app-topbar-user"><span class="app-topbar-avatar" aria-hidden="true"><?php if (!empty(\App\Core\Auth::user()['photo_path'])): ?><img src="/profile/photo" alt=""><?php else: ?><?= htmlspecialchars(strtoupper(substr((string) (\App\Core\Auth::user()['full_name'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8') ?><?php endif; ?></span><span><?= htmlspecialchars((string) (\App\Core\Auth::user()['full_name'] ?? 'Utilisateur'), ENT_QUOTES, 'UTF-8') ?></span></span><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <div class="desktop-nav-actions"><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a class="nav-profile" href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <details class="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><div class="mobile-menu-panel"><div class="mobile-menu-title">Menu Spisak</div><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div></details>
-        <?php else: ?><div class="d-flex align-items-center gap-3"><a href="/guide">Guide utilisateur</a><a class="nav-login" href="/login">Connexion</a></div><?php endif; ?>
+        <?php else: ?><div class="d-flex align-items-center gap-3"><a class="nav-login" href="/login">Connexion</a></div><?php endif; ?>
     </div></nav>
     <?php if ($isAuthenticated): ?>
         <div class="app-shell">
@@ -64,7 +64,7 @@
                 </div>
                 <div class="footer-links">
                     <span class="footer-label">Accès rapide</span>
-                    <a href="/guide">Guide utilisateur</a>
+                    <?php if (\App\Core\Auth::can('guide.view')): ?><a href="/guide">Guide utilisateur</a><?php endif; ?>
                     <a href="/login">Connexion</a>
                 </div>
                 <div class="footer-status">

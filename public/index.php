@@ -83,7 +83,10 @@ $router->get('/', static fn (): string => View::render('home', [
     'title' => 'Accueil',
     'flash' => Flash::consume(),
 ]));
-$router->get('/guide', static fn (): string => View::render('guide', ['title' => 'Guide utilisateur']));
+$router->get('/guide', static function (): string {
+    Auth::requirePermission('guide.view');
+    return View::render('guide', ['title' => 'Guide utilisateur']);
+});
 $router->get('/health', static fn (): string => json_encode([
     'app' => $config['name'],
     'status' => 'ok',

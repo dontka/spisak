@@ -79,7 +79,7 @@ final class EmployeeController
     public function update(array $params): string
     {
         Auth::requirePermission('personnel.edit'); Csrf::validate($_POST['_csrf'] ?? null); $id = (int) $params['id']; if (!$this->find($id)) { throw new \RuntimeException('Employé introuvable.'); }
-        $data = $this->input(); $photo = PhotoService::store($_FILES['photo'] ?? null); if ($photo !== null) { $data['photo_path'] = $photo; } $data['id'] = $id; $keys = array_keys($data); $set = implode(', ', array_map(static fn (string $key): string => $key . '=:' . $key, array_diff($keys, ['id']))); $this->pdo->prepare("UPDATE employees SET {$set} WHERE id=:id")->execute($data); Flash::add('success', 'Employé mis à jour.'); header('Location: /admin/employees/' . $id); exit;
+        $data = $this->input(); $photo = PhotoService::store($_FILES['photo'] ?? null); if ($photo !== null) { $data['photo_path'] = $photo; } $data['id'] = $id; $keys = array_keys($data); $set = implode(', ', array_map(static fn (string $key): string => $key . '=:' . $key, array_diff($keys, ['id']))); $this->pdo->prepare("UPDATE employees SET {$set} WHERE id=:id")->execute($data); Flash::add('success', 'Employé mis à jour.'); header('Location: /admin/employees/' . $id . '/show'); exit;
     }
 
     public function delete(array $params): string
