@@ -8,15 +8,34 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/css/app.css" rel="stylesheet">
 </head>
-<body>
+<?php $isAuthenticated = \App\Core\Auth::check(); ?>
+<body class="<?= $isAuthenticated ? 'app-body app-authenticated' : 'app-body' ?>">
     <a class="skip-link" href="#main-content">Aller au contenu</a>
     <nav class="app-navbar"><div class="container-xl app-navbar-inner">
         <a class="navbar-brand" href="/" aria-label="Spisak ERP, accueil"><img class="brand-logo" src="/assets/images/logo.png" alt="Spisak ERP"></a>
         <?php if (\App\Core\Auth::check()): ?>
+            <div class="app-topbar-context"><span>Plateforme humanitaire</span><strong><?= htmlspecialchars($title ?? 'Espace de travail', ENT_QUOTES, 'UTF-8') ?></strong></div>
+            <div class="app-topbar-actions"><span class="app-topbar-user"><span class="app-topbar-avatar" aria-hidden="true"><?= htmlspecialchars(strtoupper(substr((string) (\App\Core\Auth::user()['full_name'] ?? 'U'), 0, 1)), ENT_QUOTES, 'UTF-8') ?></span><span><?= htmlspecialchars((string) (\App\Core\Auth::user()['full_name'] ?? 'Utilisateur'), ENT_QUOTES, 'UTF-8') ?></span></span><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <div class="desktop-nav-actions"><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a class="nav-profile" href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div>
             <details class="mobile-menu"><summary aria-label="Ouvrir le menu">☰</summary><div class="mobile-menu-panel"><div class="mobile-menu-title">Menu Spisak</div><a href="/dashboard">Tableau de bord</a><a href="/attendance">Mon pointage</a><?php if (\App\Core\Auth::can('attendance.manage')): ?><a href="/admin/attendance">Pointage de masse</a><a href="/admin/attendance/site-qr">QR site</a><?php endif; ?><?php if (\App\Core\Auth::can('personnel.view')): ?><a href="/admin/employees">Personnel</a><a href="/admin/referentials">Référentiels</a><?php endif; ?><?php if (\App\Core\Auth::can('users.view')): ?><a href="/admin/access">Rôles & accès</a><?php endif; ?><?php if (\App\Core\Auth::can('reports.view')): ?><a href="/admin/reports">Rapports</a><?php endif; ?><a href="/profile">Mon profil</a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit">Déconnexion</button></form></div></details>
         <?php else: ?><div class="d-flex align-items-center gap-3"><a href="/guide">Guide utilisateur</a><a class="nav-login" href="/login">Connexion</a></div><?php endif; ?>
     </div></nav>
+    <?php if ($isAuthenticated): ?>
+        <div class="app-shell">
+            <aside class="app-sidebar" aria-label="Navigation principale">
+                <div class="app-sidebar-label">Espace de travail</div>
+                <nav class="app-sidebar-nav">
+                    <a data-app-nav href="/dashboard"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><span>Tableau de bord</span></a>
+                    <a data-app-nav href="/attendance"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></span><span>Mon pointage</span></a>
+                    <?php if (\App\Core\Auth::can('attendance.manage')): ?><div class="app-sidebar-label">Opérations</div><a data-app-nav href="/admin/attendance"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><span>Pointage de masse</span></a><a data-app-nav href="/admin/attendance/site-qr"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2v2h-2zM18 18h2v2h-2z"/></svg></span><span>QR du site</span></a><?php endif; ?>
+                    <?php if (\App\Core\Auth::can('personnel.view')): ?><div class="app-sidebar-label">Ressources</div><a data-app-nav href="/admin/employees"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><span>Personnel</span></a><a data-app-nav href="/admin/referentials"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="10" cy="19" r="1.5"/></svg></span><span>Référentiels</span></a><?php endif; ?>
+                    <?php if (\App\Core\Auth::can('users.view')): ?><div class="app-sidebar-label">Administration</div><a data-app-nav href="/admin/access"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 20 7v5c0 4.5-3.1 7.5-8 9-4.9-1.5-8-4.5-8-9V7z"/><path d="m9 12 2 2 4-4"/></svg></span><span>Rôles & accès</span></a><a data-app-nav href="/admin/users"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M17 7v6M14 10h6"/></svg></span><span>Utilisateurs</span></a><?php endif; ?>
+                    <?php if (\App\Core\Auth::can('reports.view')): ?><a data-app-nav href="/admin/reports"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><span>Rapports</span></a><?php endif; ?>
+                </nav>
+                <div class="app-sidebar-footer"><a data-app-nav href="/profile"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><span>Mon profil</span></a><form method="post" action="/logout"><?= \App\Core\Csrf::field() ?><button type="submit"><span class="app-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 5H5v14h5M14 8l4 4-4 4M9 12h9"/></svg></span><span>Déconnexion</span></button></form></div>
+            </aside>
+            <div class="app-workspace">
+    <?php endif; ?>
     <?php $flashMessages = $flash ?? \App\Core\Flash::consume(); ?>
     <?php if ($flashMessages): ?><div class="toast-stack" aria-live="polite" aria-atomic="true">
         <?php foreach ($flashMessages as $message): ?>
@@ -52,6 +71,16 @@
             <div class="footer-bottom"><span>&copy; <?= date('Y') ?> Spisak</span><span>Gestion responsable · Traçabilité · Terrain</span></div>
         </div>
     </footer>
+    <?php if ($isAuthenticated): ?>
+            </div>
+        </div>
+        <nav class="mobile-bottom-nav" aria-label="Navigation mobile">
+            <a data-app-nav href="/dashboard"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><small>Accueil</small></a>
+            <a data-app-nav href="/attendance"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></span><small>Pointage</small></a>
+            <?php if (\App\Core\Auth::can('personnel.view')): ?><a data-app-nav href="/admin/employees"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><small>Personnel</small></a><?php elseif (\App\Core\Auth::can('reports.view')): ?><a data-app-nav href="/admin/reports"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span><small>Rapports</small></a><?php endif; ?>
+            <a data-app-nav href="/profile"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><small>Profil</small></a>
+        </nav>
+    <?php endif; ?>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/assets/js/app.js"></script>
 </body>

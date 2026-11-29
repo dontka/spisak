@@ -237,6 +237,22 @@ Le QR encode une URL d’identification signée par `APP_KEY`. La validation est
 
 La liaison compte–employé est disponible depuis `/admin/users/create` et `/admin/users/{id}/edit`. Les affectations sont historisées dans `employee_projects` ; une modification cible une affectation précise et le contrôle des 100 % ne considère que les périodes qui se chevauchent.
 
+## Phase 5 — Tableau de bord
+
+Le tableau de bord `/dashboard` fournit une vue opérationnelle adaptée au rôle et au périmètre de l’utilisateur connecté. Les filtres par période, date spécifique, bureau, département et projet sont appliqués aux indicateurs, graphiques, alertes et listes affichés. Le mode **Date spécifique** permet d’afficher les indicateurs et pointages d’une journée historique précise.
+
+Il comprend :
+
+- les indicateurs du jour : effectif actif, présents, absents, retards, congés et missions ;
+- l’évolution des présences sur 7 ou 30 jours ;
+- la répartition par statut, département et projet ;
+- les alertes de retards répétés, fins de contrats proches et corrections de pointage en attente ;
+- les actions rapides vers le pointage, le personnel et les rapports, selon les permissions ;
+- le suivi administratif des projets actifs, des employés sans compte, des contrats arrivant à échéance et des corrections à valider ;
+- le détail des 20 premiers pointages du jour, classés par priorité opérationnelle.
+
+Les responsables voient uniquement les employés inclus dans leur périmètre : l’employé voit sa propre fiche, le superviseur son équipe, et les rôles de coordination, RH, audit et administration leur périmètre autorisé. Les actions et liens sensibles restent masqués ou protégés par les permissions correspondantes.
+
 ## Phase 6 — Rapports et exports
 
 La route `/admin/reports` est accessible aux utilisateurs disposant de `reports.view`. L’export nécessite en plus `reports.export`. Chaque type de rapport est protégé par une permission dédiée : `reports.attendance`, `reports.individual`, `reports.project`, `reports.department`, `reports.absenteeism`, `reports.missions` et `reports.training`. Les résultats restent limités au périmètre de l’utilisateur (rôle, employé lié et supervision).

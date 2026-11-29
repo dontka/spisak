@@ -1,4 +1,62 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const currentPath = window.location.pathname.replace(/\/$/, '') || '/';
+    document.querySelectorAll('[data-app-nav]').forEach((link) => {
+        const targetPath = new URL(link.href, window.location.origin).pathname.replace(/\/$/, '') || '/';
+        const isActive = targetPath === '/' ? currentPath === '/' : currentPath === targetPath || currentPath.startsWith(`${targetPath}/`);
+        link.classList.toggle('is-active', isActive);
+        if (isActive) link.setAttribute('aria-current', 'page');
+    });
+    document.querySelectorAll('.mobile-menu-panel a').forEach((link) => {
+        link.addEventListener('click', () => { link.closest('details')?.removeAttribute('open'); });
+    });
+    const openConfirmModal = (message, onConfirm) => {
+        const backdrop = document.createElement('div');
+        backdrop.className = 'app-modal-backdrop';
+        backdrop.innerHTML = `<div class="app-modal" role="dialog" aria-modal="true" aria-labelledby="app-modal-title"><div class="app-modal-icon">!</div><div class="app-modal-content"><h2 id="app-modal-title">Confirmer l’action</h2><p>${message}</p><div class="app-modal-actions"><button type="button" class="btn btn-outline-secondary" data-modal-cancel>Annuler</button><button type="button" class="btn btn-danger" data-modal-confirm>Confirmer</button></div></div></div>`;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector('[data-modal-cancel]').addEventListener('click', close);
+        backdrop.querySelector('[data-modal-confirm]').addEventListener('click', () => { close(); onConfirm(); });
+        backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(); });
+        document.addEventListener('keydown', function escape(event) { if (event.key === 'Escape') { document.removeEventListener('keydown', escape); close(); } }, { once: true });
+        backdrop.querySelector('[data-modal-cancel]').focus();
+    };
+    const openPromptModal = (message, defaultValue = '') => new Promise((resolve) => {
+        const backdrop = document.createElement('div');
+        backdrop.className = 'app-modal-backdrop';
+        backdrop.innerHTML = `<div class="app-modal" role="dialog" aria-modal="true" aria-labelledby="app-prompt-title"><div class="app-modal-icon">i</div><div class="app-modal-content"><h2 id="app-prompt-title">${message}</h2><input class="form-control" data-modal-input value="${defaultValue.replace(/"/g, '&quot;')}"><div class="app-modal-actions"><button type="button" class="btn btn-outline-secondary" data-modal-cancel>Annuler</button><button type="button" class="btn btn-primary" data-modal-confirm>Continuer</button></div></div></div>`;
+        document.body.appendChild(backdrop);
+        const input = backdrop.querySelector('[data-modal-input]');
+        const close = (value) => { backdrop.remove(); resolve(value); };
+        backdrop.querySelector('[data-modal-cancel]').addEventListener('click', () => close(null));
+        backdrop.querySelector('[data-modal-confirm]').addEventListener('click', () => close(input.value));
+        input.addEventListener('keydown', (event) => { if (event.key === 'Enter') close(input.value); if (event.key === 'Escape') close(null); });
+        input.focus(); input.select();
+    });
+
+    document.addEventListener('submit', (event) => {
+        const form = event.target;
+        if (!(form instanceof HTMLFormElement) || form.dataset.confirmed === 'true') return;
+        const attribute = form.getAttribute('onsubmit') || '';
+        const match = attribute.match(/confirm\(['"]([\s\S]*?)['"]\)/);
+        if (!match) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        openConfirmModal(match[1], () => { form.dataset.confirmed = 'true'; form.submit(); });
+    }, true);
+
+    document.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-confirm], [onclick*="confirm("]');
+        if (!button) return;
+        const inline = button.getAttribute('onclick') || '';
+        const inlineMatch = inline.match(/confirm\(['"]([\s\S]*?)['"]\)/);
+        const message = button.dataset.confirm || (inlineMatch ? inlineMatch[1] : 'Confirmer cette action ?');
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const form = button.form || button.closest('form');
+        openConfirmModal(message, () => { if (form) { form.dataset.confirmed = 'true'; form.submit(); } });
+    }, true);
+
     document.querySelectorAll('[data-auto-dismiss]').forEach((element) => {
         window.setTimeout(() => element.remove(), 5000);
     });
@@ -85,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const options = await postJson('/profile/passkeys/options', {});
             const credential = await navigator.credentials.create({ publicKey: prepareCreationOptions(options) });
             if (!credential) throw new Error('La création a été annulée.');
-            const name = window.prompt('Nom de cette passkey', 'Mon appareil') || 'Passkey';
+            const name = (await openPromptModal('Nom de cette passkey', 'Mon appareil')) || 'Passkey';
             await postJson('/profile/passkeys/register', { credential: credentialPayload(credential), name });
             setPasskeyStatus('Passkey enregistrée. Rechargez la page pour voir la liste.');
             window.setTimeout(() => window.location.reload(), 900);
