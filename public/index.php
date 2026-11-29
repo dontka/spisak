@@ -14,6 +14,7 @@ use App\Controllers\WebAuthnController;
 use App\Controllers\EmployeeController;
 use App\Controllers\ReferentialController;
 use App\Controllers\AttendanceController;
+use App\Controllers\AccessController;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -72,6 +73,7 @@ $webAuthnController = new WebAuthnController($pdo, $config);
 $employeeController = new EmployeeController($pdo);
 $referentialController = new ReferentialController($pdo);
 $attendanceController = new AttendanceController($pdo, $config);
+$accessController = new AccessController($pdo);
 $router = new Router();
 $router->get('/', static fn (): string => View::render('home', [
     'title' => 'Accueil',
@@ -118,6 +120,14 @@ $router->post('/admin/users/bulk-link', [$userController, 'bulkStore']);
 $router->get('/admin/users/{id}/edit', [$userController, 'edit']);
 $router->post('/admin/users/{id}/update', [$userController, 'update']);
 $router->post('/admin/users/{id}/toggle', [$userController, 'toggle']);
+$router->get('/admin/access', [$accessController, 'index']);
+$router->post('/admin/access/roles/save', [$accessController, 'saveRole']);
+$router->post('/admin/access/roles/{id}/delete', [$accessController, 'deleteRole']);
+$router->post('/admin/access/permissions/save', [$accessController, 'savePermission']);
+$router->post('/admin/access/permissions/{id}/delete', [$accessController, 'deletePermission']);
+$router->post('/admin/access/role-permissions/save', [$accessController, 'saveRolePermissions']);
+$router->post('/admin/access/types/save', [$accessController, 'saveType']);
+$router->post('/admin/access/types/{id}/delete', [$accessController, 'deleteType']);
 $router->get('/admin/referentials', [$referentialController, 'index']);
 $router->post('/admin/referentials/save', [$referentialController, 'save']);
 $router->get('/admin/referentials/{kind}/{id}/edit', [$referentialController, 'edit']);
@@ -133,6 +143,7 @@ $router->get('/admin/employees/{id}/attendance', [$attendanceController, 'histor
 $router->get('/admin/employees/{id}/photo', [$employeeController, 'photo']);
 $router->get('/admin/employees/{id}/badge.png', [$employeeController, 'badgePng']);
 $router->get('/admin/employees/{id}/badge.pdf', [$employeeController, 'badgePdf']);
+$router->post('/admin/employees/{id}/qr/rotate', [$employeeController, 'rotateQr']);
 $router->get('/admin/employees/{id}/edit', [$employeeController, 'edit']);
 $router->post('/admin/employees/{id}/update', [$employeeController, 'update']);
 $router->post('/admin/employees/{id}/assign', [$employeeController, 'assign']);
@@ -140,6 +151,7 @@ $router->post('/admin/employees/{id}/assignments/{assignment_id}/delete', [$empl
 $router->get('/admin/attendance', [$attendanceController, 'admin']);
 $router->post('/admin/attendance/save', [$attendanceController, 'saveManual']);
 $router->get('/admin/attendance/site-qr', [$attendanceController, 'siteQr']);
+$router->post('/admin/attendance/site-qr/settings', [$attendanceController, 'saveQrSettings']);
 $router->post('/admin/attendance/corrections/{id}', [$attendanceController, 'reviewCorrection']);
 
 echo $router->dispatch($_SERVER['REQUEST_METHOD'] ?? 'GET', $_SERVER['REQUEST_URI'] ?? '/');

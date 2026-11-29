@@ -31,8 +31,9 @@ final class AttendanceController
         Auth::requirePermission('attendance.view');
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
         if (!$employee) return View::render('attendance/not-linked', ['title' => 'Pointage indisponible']);
+        $siteAccess = $this->hasSiteAttendanceAccess($employee);
         $month = (string) ($_GET['month'] ?? date('Y-m'));
-        return View::render('attendance/mobile', ['title' => 'Mon pointage', 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'history' => $this->attendance->history((int) $employee['id'], $month), 'month' => $month]);
+        return View::render('attendance/mobile', ['title' => 'Mon pointage', 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'history' => $this->attendance->history((int) $employee['id'], $month), 'month' => $month, 'siteAccess' => $siteAccess]);
     }
 
     public function clockIn(): string
@@ -52,6 +53,7 @@ final class AttendanceController
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
         if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas encore lié à un employé.');
         try {
+            if (!$this->hasSiteAttendanceAccess($employee)) throw new \InvalidArgumentException('Scannez d’abord le QR du site pour ouvrir votre espace de pointage.');
             $latitude = isset($_POST['latitude']) && $_POST['latitude'] !== '' ? (float) $_POST['latitude'] : null;
             $longitude = isset($_POST['longitude']) && $_POST['longitude'] !== '' ? (float) $_POST['longitude'] : null;
             if ($direction === 'in') $this->attendance->recordArrival((int) $employee['id'], (int) Auth::user()['id'], 'mobile', $latitude, $longitude);
@@ -66,7 +68,7 @@ final class AttendanceController
 
     public function admin(): string
     {
-        Auth::requirePermission('attendance.view');
+        Auth::requirePermission('attendance.manage');
         $date = (string) ($_GET['date'] ?? date('Y-m-d'));
         $dateObject = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if (!$dateObject || $dateObject->format('Y-m-d') !== $date) $date = date('Y-m-d');
@@ -83,7 +85,7 @@ final class AttendanceController
 
     public function saveManual(): string
     {
-        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        Auth::requirePermission('attendance.manage'); Csrf::validate($_POST['_csrf'] ?? null);
         try {
             $this->attendance->recordManual((int) $_POST['employee_id'], (int) Auth::user()['id'], (string) $_POST['work_date'], (string) $_POST['status'], trim((string) ($_POST['check_in'] ?? '')) ?: null, trim((string) ($_POST['check_out'] ?? '')) ?: null, (int) ($_POST['break_minutes'] ?? 0), trim((string) ($_POST['note'] ?? '')) ?: null);
             Flash::add('success', 'Pointage enregistré.');
@@ -117,8 +119,8 @@ final class AttendanceController
 
     public function history(array $params): string
     {
-        Auth::requirePermission('attendance.view');
         $employeeId = (int) ($params['id'] ?? 0);
+        Auth::requirePermission($employeeId > 0 ? 'attendance.manage' : 'attendance.view');
         if ($employeeId === 0) {
             $linkedEmployee = $this->attendance->employeeForUser((int) Auth::user()['id']);
             $employeeId = (int) ($linkedEmployee['id'] ?? 0);
@@ -131,19 +133,19 @@ final class AttendanceController
 
     public function qrEmployee(array $params): string
     {
-        Auth::requirePermission('attendance.create');
+        Auth::requirePermission('attendance.manage');
         $employee = $this->findEmployee((int) ($params['id'] ?? 0));
         $token = (string) ($_GET['token'] ?? '');
-        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? ''), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
+        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? '') . ':' . (int) ($employee['qr_token_version'] ?? 1), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
         if (!$employee || !hash_equals($expected, $token)) { http_response_code(403); return View::render('errors/403', ['title' => 'QR invalide']); }
         return View::render('attendance/qr', ['title' => 'Pointage QR', 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'token' => $token]);
     }
 
     public function qrEmployeeClock(array $params): string
     {
-        Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
+        Auth::requirePermission('attendance.manage'); Csrf::validate($_POST['_csrf'] ?? null);
         $employee = $this->findEmployee((int) ($params['id'] ?? 0)); $token = (string) ($_POST['token'] ?? '');
-        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? ''), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
+        $expected = hash_hmac('sha256', 'employee:' . ($employee['id'] ?? '') . ':' . ($employee['matricule'] ?? '') . ':' . (int) ($employee['qr_token_version'] ?? 1), (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me'));
         if (!$employee || !hash_equals($expected, $token)) throw new \InvalidArgumentException('QR invalide.');
         try {
             $today = $this->attendance->today((int) $employee['id']);
@@ -156,16 +158,33 @@ final class AttendanceController
 
     public function siteQr(): string
     {
-        Auth::requirePermission('attendance.create');
+        Auth::requirePermission('attendance.manage');
         $offices = $this->pdo->query('SELECT id,name FROM offices WHERE status="active" ORDER BY name')->fetchAll();
         $tokenData = null; $qrData = null;
-        $officeId = (int) ($_GET['office_id'] ?? 0);
-        if ($officeId > 0) {
-            $tokenData = $this->qrTokens->createSiteToken((int) Auth::user()['id'], $officeId);
+        $officeSelection = trim((string) ($_GET['office_id'] ?? ''));
+        $officeId = ctype_digit($officeSelection) ? (int) $officeSelection : 0;
+        $durationMinutes = $this->qrSiteDuration();
+        if ($officeSelection !== '') {
+            $tokenData = $this->qrTokens->createSiteToken((int) Auth::user()['id'], $officeId > 0 ? $officeId : null, $durationMinutes);
             $result = (new Builder(writer: new PngWriter()))->build(data: $tokenData['url'], encoding: new Encoding('UTF-8'), errorCorrectionLevel: ErrorCorrectionLevel::High, size: 420, margin: 12);
             $qrData = 'data:image/png;base64,' . base64_encode($result->getString());
         }
-        return View::render('attendance/site-qr', ['title' => 'QR du site', 'offices' => $offices, 'tokenData' => $tokenData, 'qrData' => $qrData]);
+        return View::render('attendance/site-qr', ['title' => 'QR du site', 'offices' => $offices, 'tokenData' => $tokenData, 'qrData' => $qrData, 'durationMinutes' => $durationMinutes]);
+    }
+
+    public function saveQrSettings(): string
+    {
+        Auth::requirePermission('attendance.correct');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $duration = filter_var($_POST['qr_site_duration_minutes'] ?? null, FILTER_VALIDATE_INT);
+        if ($duration === false || $duration < 1 || $duration > 1440) {
+            throw new \InvalidArgumentException('La durée du QR doit être comprise entre 1 et 1 440 minutes.');
+        }
+        $statement = $this->pdo->prepare('INSERT INTO system_settings (setting_key,setting_value,updated_by) VALUES ("qr_site_duration_minutes",:value,:updated_by) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)');
+        $statement->execute(['value' => (string) $duration, 'updated_by' => Auth::user()['id']]);
+        Flash::add('success', 'Paramètres QR mis à jour.');
+        header('Location: /admin/attendance/site-qr');
+        exit;
     }
 
     public function siteScan(): string
@@ -174,17 +193,21 @@ final class AttendanceController
         $raw = (string) ($_GET['token'] ?? '');
         $token = $this->qrTokens->validateSiteToken($raw);
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
-        if (!$token || !$employee) { http_response_code(403); return View::render('errors/403', ['title' => 'QR du site invalide']); }
-        return View::render('attendance/site-scan', ['title' => 'Pointage du site', 'token' => $raw, 'employee' => $employee, 'today' => $this->attendance->today((int) $employee['id']), 'expiresAt' => $token['expires_at']]);
+        if (!$token || !$employee || ($token['office_id'] !== null && (int) $token['office_id'] !== (int) $employee['office_id'])) { http_response_code(403); return View::render('errors/403', ['title' => 'QR du site invalide pour ce bureau']); }
+        $_SESSION['attendance_site_access'] = ['user_id' => (int) Auth::user()['id'], 'employee_id' => (int) $employee['id'], 'token_id' => (int) $token['id'], 'office_id' => $token['office_id'] !== null ? (int) $token['office_id'] : null, 'expires_at' => (string) $token['expires_at']];
+        Flash::add('success', 'QR validé. Votre espace de pointage est ouvert jusqu’à ' . $token['expires_at'] . '.');
+        header('Location: /attendance');
+        exit;
     }
 
     public function siteScanClock(): string
     {
         Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);
         $raw = (string) ($_POST['token'] ?? '');
-        if (!$this->qrTokens->validateSiteToken($raw)) throw new \InvalidArgumentException('Le QR du site a expiré.');
+        $token = $this->qrTokens->validateSiteToken($raw);
         $employee = $this->attendance->employeeForUser((int) Auth::user()['id']);
-        if (!$employee) throw new \InvalidArgumentException('Votre compte n’est pas lié à un employé.');
+        if (!$token || !$employee || ($token['office_id'] !== null && (int) $token['office_id'] !== (int) $employee['office_id'])) throw new \InvalidArgumentException('Le QR du site est invalide, expiré ou ne correspond pas à votre bureau.');
+        $_SESSION['attendance_site_access'] = ['user_id' => (int) Auth::user()['id'], 'employee_id' => (int) $employee['id'], 'token_id' => (int) $token['id'], 'office_id' => $token['office_id'] !== null ? (int) $token['office_id'] : null, 'expires_at' => (string) $token['expires_at']];
         try {
             $today = $this->attendance->today((int) $employee['id']);
             if (!empty($today['attendance']['check_in']) && empty($today['attendance']['check_out'])) $this->attendance->recordDeparture((int) $employee['id'], (int) Auth::user()['id'], 'qr_site');
@@ -198,5 +221,29 @@ final class AttendanceController
     {
         $statement = $this->pdo->prepare('SELECT e.*, d.name AS department_name, o.name AS office_name, pt.name AS type_name FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id INNER JOIN personnel_types pt ON pt.id=e.personnel_type_id WHERE e.id=:id');
         $statement->execute(['id' => $id]); return $statement->fetch() ?: null;
+    }
+
+    private function qrSiteDuration(): int
+    {
+        $statement = $this->pdo->prepare('SELECT setting_value FROM system_settings WHERE setting_key="qr_site_duration_minutes" LIMIT 1');
+        $statement->execute();
+        $duration = (int) ($statement->fetchColumn() ?: 10);
+        return max(1, min(1440, $duration));
+    }
+
+    private function hasSiteAttendanceAccess(array $employee): bool
+    {
+        $access = $_SESSION['attendance_site_access'] ?? null;
+        if (!is_array($access) || (int) ($access['user_id'] ?? 0) !== (int) Auth::user()['id'] || (int) ($access['employee_id'] ?? 0) !== (int) $employee['id']) {
+            return false;
+        }
+        $statement = $this->pdo->prepare('SELECT id,office_id,expires_at FROM qr_tokens WHERE id=:id AND scope="site" AND expires_at > NOW() AND used_at IS NULL LIMIT 1');
+        $statement->execute(['id' => (int) ($access['token_id'] ?? 0)]);
+        $token = $statement->fetch();
+        if (!$token || ($token['office_id'] !== null && (int) $token['office_id'] !== (int) $employee['office_id'])) {
+            unset($_SESSION['attendance_site_access']);
+            return false;
+        }
+        return true;
     }
 }

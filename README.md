@@ -35,7 +35,7 @@ Ouvrir ensuite `http://localhost:8110`.
 
 ## Déploiement en production
 
-Le document racine du serveur web doit être le dossier `public/`. Les dossiers `app/`, `database/`, `cron/`, `storage/` et le fichier `.env` ne doivent jamais être publiquement accessibles. Des fichiers `.htaccess` de protection sont également présents, mais la configuration du virtual host reste obligatoire.
+Le document racine du serveur web doit être le dossier `public/`. Les dossiers `app/`, `database/`, `cron/`, `storage/` et le fichier `.env` ne doivent jamais être publiquement accessibles. Des fichiers `.htaccess` de protection sont également présents, mais la configuration du virtual host reste obligatoire. Si l’hébergeur impose la racine du projet comme document root, le `.htaccess` racine contient une compatibilité de secours pour servir `public/assets/`; cette configuration reste moins sûre et doit être remplacée par un document root pointant vers `public/` dès que possible.
 
 Préparer le serveur :
 
@@ -53,6 +53,38 @@ Renseigner ensuite `.env` avec :
 - un compte MySQL dédié à l’application, sans utiliser `root` ;
 - un serveur SMTP réel et une adresse d’expédition autorisée ;
 - `APP_FORCE_HTTPS=true`.
+
+Exemple pour le domaine `afiazone.com` :
+
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://afiazone.com
+APP_FORCE_HTTPS=true
+APP_KEY=remplacer-par-une-cle-aleatoire-d-au-moins-32-caracteres
+
+WEBAUTHN_RP_ID=afiazone.com
+WEBAUTHN_ORIGIN=https://afiazone.com
+```
+
+Si l’application est publiée sur `www.afiazone.com`, choisissez une URL canonique et utilisez-la partout : `APP_URL` et `WEBAUTHN_ORIGIN` doivent reprendre l’origine exacte affichée par le navigateur. Le `WEBAUTHN_RP_ID` peut rester `afiazone.com` si le domaine couvre le sous-domaine `www`.
+
+L’erreur `Variables manquantes : WEBAUTHN_RP_ID` signifie que cette ligne n’existe pas dans le `.env` du serveur. L’erreur `APP_DEBUG doit être false` signifie que `APP_DEBUG` vaut `true` ou n’est pas défini ; ajoutez explicitement `APP_DEBUG=false`. Après modification du `.env`, relancez la commande depuis le répertoire du projet :
+
+```bash
+composer check:production
+```
+
+Si l’erreur persiste malgré `APP_DEBUG=false` dans `.env`, vérifiez aussi les variables d’environnement définies dans le panneau de l’hébergeur. Une variable `APP_DEBUG=true` configurée au niveau du serveur peut remplacer la valeur du fichier `.env` ; supprimez-la ou remplacez-la par `false`, puis relancez la commande dans un nouveau terminal.
+
+Si `composer migrate` affiche `Class "App\\Core\\Database" not found`, vérifiez que le fichier `app/Core/Database.php` a bien été téléversé sur le serveur, avec exactement cette casse (`Core` avec une majuscule). Depuis la racine du projet, régénérez ensuite l’autoload Composer :
+
+```bash
+composer dump-autoload --optimize
+composer migrate
+```
+
+Sur Linux, les majuscules et minuscules sont sensibles. Les dossiers correspondant aux namespaces doivent donc respecter cette structure : `app/Core/`, `app/Controllers/` et `app/Services/`. Le fichier `composer.json` doit également contenir le mapping `"App\\\\": "app/"`. Si un fichier est absent du serveur, redéployez le dossier `app/` complet avant de relancer ces commandes.
 
 Exécuter les contrôles et migrations depuis la ligne de commande, jamais depuis le navigateur :
 
@@ -129,7 +161,7 @@ La route `/admin/users/bulk-link` permet de créer plusieurs comptes à partir d
 
 ### Authentification par téléphone
 
-Les comptes utilisateurs peuvent enregistrer un numéro composé de 10 chiffres dans `users.phone`. La connexion accepte l’e-mail, le matricule ou ce numéro de téléphone. Le numéro est normalisé et unique ; lors d’une liaison employé-compte, le téléphone de la fiche employé est récupéré automatiquement.
+Les comptes utilisateurs peuvent saisir un numéro national à 10 chiffres ou un numéro congolais international au format `+243XXXXXXXXX` (également `00243XXXXXXXXX`). Spisak convertit ces formats vers le format canonique national avant l’enregistrement dans `users.phone`. La connexion accepte l’e-mail, le matricule ou le téléphone dans l’un de ces formats ; lors d’une liaison employé-compte, le téléphone de la fiche employé est récupéré automatiquement.
 
 ### Routes Phase 3
 
@@ -144,6 +176,32 @@ Les comptes utilisateurs peuvent enregistrer un numéro composé de 10 chiffres 
 - `/admin/projects/{id}/assignments` : affectation et mise à jour du personnel d’un projet ;
 - `/admin/employees/import` : import Excel `.xlsx` ou CSV.
 - `/admin/referentials` : CRUD des horaires de travail et des jours fériés.
+
+### Gestion des rôles, permissions et types
+
+La route `/admin/access` est réservée aux comptes disposant de `users.view`. Elle regroupe :
+
+- le CRUD des rôles utilisateurs, avec protection du rôle `super-admin` et contrôle des rôles encore utilisés ;
+- le CRUD des permissions unitaires ;
+- l’attribution des permissions à chaque rôle par une matrice de cases à cocher ;
+- le CRUD des types de personnel (`personnel_types`), avec contrôle des types encore utilisés par des employés ;
+- une pagination indépendante pour les rôles, permissions et types.
+
+Les opérations d’écriture exigent `users.create`, `users.edit`, `personnel.create` ou `personnel.edit` selon l’action. Elles sont protégées par CSRF et journalisées dans `audit_logs`.
+
+#### Nomenclature officielle des permissions
+
+Le système utilise exclusivement les préfixes suivants :
+
+- `dashboard.*` : tableau de bord ;
+- `users.*` : comptes utilisateurs ;
+- `personnel.*` : employés et référentiels ;
+- `attendance.*` : présences, pointages et corrections ;
+- `leave.*` : congés ;
+- `audit.*` : journal d’audit ;
+- `reports.*` : rapports et exports.
+
+Le préfixe `employees.*` n’est pas utilisé. Toute nouvelle permission concernant une fiche employé ou un référentiel doit utiliser `personnel.*`.
 
 ### Import et export Excel
 
@@ -175,7 +233,7 @@ Ces permissions sont accordées aux rôles `super-admin` et `rh` par la migratio
 
 Les badges employé sont disponibles depuis la fiche détaillée d’un employé (`/admin/employees/{id}/show`) et depuis les actions de la liste `/admin/employees`. Le bouton **Badge PDF** produit une carte A6 paysage imprimable ; le bouton **Badge PNG** produit une image haute résolution. Chaque badge contient l’identité, le matricule, la photo si elle existe et un QR personnel signé. La signature utilise `APP_KEY` ; cette valeur doit être remplacée par une clé aléatoire en production.
 
-Le QR encode une URL d’identification préparée pour le futur pointage QR. La validation du jeton devra être appliquée par le module de présences lors de l’implémentation de la Phase 4.
+Le QR encode une URL d’identification signée par `APP_KEY`. La validation est effectuée côté serveur et nécessite la permission de pointage. Depuis la fiche employé, un administrateur disposant de `personnel.edit` peut révoquer le QR actuel ; la génération d’un nouveau badge crée alors un QR différent. Les QR de site sont générés depuis `/admin/attendance/site-qr`, avec une durée configurable entre 1 et 1 440 minutes et un périmètre au choix : bureau précis ou tous les bureaux.
 
 La liaison compte–employé est disponible depuis `/admin/users/create` et `/admin/users/{id}/edit`. Les affectations sont historisées dans `employee_projects` ; une modification cible une affectation précise et le contrôle des 100 % ne considère que les périodes qui se chevauchent.
 
@@ -183,7 +241,7 @@ La liaison compte–employé est disponible depuis `/admin/users/create` et `/ad
 
 Le guide utilisateur complet est disponible depuis [`/guide`](http://localhost/guide), y compris avant connexion. Il explique les parcours disponibles jusqu’à la Phase 4 et les limites des fonctionnalités encore prévues.
 
-La migration `005_create_attendance_module.sql` ajoute les présences quotidiennes, les demandes de correction, les jetons QR temporaires et le mode GPS des bureaux. Le moteur `AttendanceService` calcule le statut, le retard, le départ anticipé et les minutes travaillées en tenant compte des horaires et jours fériés.
+Les migrations `005_create_attendance_module.sql`, `007_qr_administration.sql` et `008_attendance_management_permission.sql` ajoutent les présences quotidiennes, les demandes de correction, les jetons QR temporaires, le mode GPS des bureaux et les paramètres administrables des QR. Le moteur `AttendanceService` calcule le statut, le retard, le départ anticipé et les minutes travaillées en tenant compte des horaires et jours fériés.
 
 Routes disponibles :
 

@@ -137,6 +137,22 @@ final class EmployeeController
         exit;
     }
 
+    public function rotateQr(array $params): string
+    {
+        Auth::requirePermission('personnel.edit');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $id = (int) ($params['id'] ?? 0);
+        if (!$this->find($id)) {
+            http_response_code(404);
+            return View::render('errors/404', ['title' => 'Employé introuvable']);
+        }
+        $statement = $this->pdo->prepare('UPDATE employees SET qr_token_version = qr_token_version + 1 WHERE id=:id');
+        $statement->execute(['id' => $id]);
+        Flash::add('success', 'QR personnel révoqué. Générez un nouveau badge pour cet employé.');
+        header('Location: /admin/employees/' . $id . '/show');
+        exit;
+    }
+
     public function assign(array $params): string
     {
         Auth::requirePermission('personnel.edit');

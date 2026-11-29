@@ -17,7 +17,7 @@ $roles = [
     ['Auditeur', 'auditeur', 'Consultation en lecture seule'],
 ];
 $permissions = [
-    ['dashboard.view', 'Consulter le tableau de bord'], ['users.view', 'Consulter les utilisateurs'], ['users.create', 'Créer des utilisateurs'], ['users.edit', 'Modifier et désactiver des utilisateurs'], ['audit.view', 'Consulter le journal d’audit'], ['attendance.view', 'Consulter les présences'], ['attendance.create', 'Saisir des présences'], ['attendance.correct', 'Corriger des pointages'], ['leave.view', 'Consulter les congés'], ['leave.create', 'Créer une demande de congé'], ['leave.approve', 'Valider les congés'], ['reports.export', 'Exporter les rapports'],
+    ['dashboard.view', 'Consulter le tableau de bord'], ['users.view', 'Consulter les utilisateurs'], ['users.create', 'Créer des utilisateurs'], ['users.edit', 'Modifier et désactiver des utilisateurs'], ['audit.view', 'Consulter le journal d’audit'], ['attendance.view', 'Consulter les présences'], ['attendance.create', 'Saisir des présences'], ['attendance.correct', 'Corriger des pointages'], ['attendance.manage', 'Gérer le pointage de masse, les QR de site et les paramètres de présence'], ['leave.view', 'Consulter les congés'], ['leave.create', 'Créer une demande de congé'], ['leave.approve', 'Valider les congés'], ['reports.export', 'Exporter les rapports'],
 ];
 
 $roleIds = [];
@@ -44,9 +44,9 @@ foreach ($roleIds as $slug => $roleId) {
     $granted = match ($slug) {
         'super-admin' => $allPermissions,
         'rh' => $allPermissions,
-        'coordinateur' => ['dashboard.view', 'users.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'leave.view', 'leave.approve', 'reports.export'],
+        'coordinateur' => ['dashboard.view', 'users.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view', 'leave.approve', 'reports.export'],
         'chef-projet' => ['dashboard.view', 'users.view', 'attendance.view', 'leave.view', 'reports.export'],
-        'superviseur-terrain' => ['dashboard.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'leave.view'],
+        'superviseur-terrain' => ['dashboard.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view'],
         'employe' => ['dashboard.view', 'attendance.view', 'attendance.create', 'leave.view', 'leave.create'],
         'auditeur' => ['dashboard.view', 'users.view', 'audit.view', 'attendance.view', 'leave.view', 'reports.export'],
         default => [],

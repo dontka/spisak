@@ -100,7 +100,8 @@ final class BadgeService
     {
         $id = (string) $employee['id'];
         $secret = (string) ($_ENV['APP_KEY'] ?? 'spisak-local-badge-key-change-me');
-        $token = hash_hmac('sha256', 'employee:' . $id . ':' . (string) $employee['matricule'], $secret);
+        $version = (int) ($employee['qr_token_version'] ?? 1);
+        $token = hash_hmac('sha256', 'employee:' . $id . ':' . (string) $employee['matricule'] . ':' . $version, $secret);
         return rtrim((string) ($_ENV['APP_URL'] ?? 'http://localhost'), '/') . '/attendance/qr/employee/' . rawurlencode($id) . '?token=' . $token;
     }
 

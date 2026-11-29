@@ -53,7 +53,13 @@ final class Auth
             return false;
         }
 
-        $phone = preg_replace('/\D+/', '', $identifier) ?: '';
+        $phone = '';
+        try {
+            $phone = Phone::normalize($identifier) ?? '';
+        } catch (\InvalidArgumentException) {
+            // The identifier may be an e-mail or a matricule; phone validation
+            // must not prevent those authentication methods.
+        }
         $statement = self::$pdo->prepare('SELECT * FROM users WHERE email = :email OR matricule = :matricule OR phone = :phone LIMIT 1');
         $statement->execute(['email' => strtolower($identifier), 'matricule' => $identifier, 'phone' => $phone]);
         $user = $statement->fetch() ?: null;

@@ -351,7 +351,7 @@ CREATE TABLE leave_requests (
 **Étapes**
 - [ ] Créer les tables `roles`, `permissions`, `role_permissions`, `users`, `login_attempts`, `audit_logs`.
 - [ ] Seeder les 7 rôles : Super admin, RH, Coordinateur, Chef de projet, Superviseur terrain, Employé, Auditeur.
-- [ ] Définir la **matrice permissions** (ex. `employees.view`, `employees.create`, `attendance.correct`, `leave.approve`, `reports.export`).
+- [x] Définir la **matrice permissions** avec une nomenclature unique : `personnel.*` pour les employés et référentiels, `users.*` pour les comptes, `attendance.*` pour les présences, `leave.*` pour les congés, `audit.*` pour l’audit, `reports.*` pour les rapports et `dashboard.*` pour le tableau de bord.
 - [ ] Page de **connexion** (e-mail/matricule + mot de passe) avec `password_hash()` / `password_verify()`.
 - [ ] Gestion de session sécurisée (`session_regenerate_id`, cookies `HttpOnly`/`Secure`/`SameSite`, expiration par inactivité).
 - [ ] Protection **anti force brute** (blocage temporaire après N échecs).
@@ -439,93 +439,11 @@ Deux scénarios à implémenter :
 
 ---
 
-### 🔹 Phase 5 — Absences et congés 
-
-**Objectif :** gérer les indisponibilités avec workflow de validation (module 4).
-
-**Étapes**
-- [ ] CRUD **types d'absences/congés** : annuel, maladie, maternité, paternité, permission exceptionnelle, absence justifiée / non justifiée, autorisation de sortie.
-- [ ] Paramétrage par type : payé ou non, justificatif obligatoire, quota annuel, délai de préavis.
-- [ ] **Soldes de congés** : calcul des droits, jours pris, jours restants, report éventuel.
-- [ ] Formulaire de **demande de congé** (dates, motif, calcul automatique des jours ouvrés hors fériés et week-ends).
-- [ ] Upload de **pièces justificatives** (certificat médical, etc.).
-- [ ] **Workflow de validation** : employé → responsable hiérarchique (→ RH si nécessaire) ; approbation/rejet avec commentaire.
-- [ ] Contrôle des **chevauchements** (congés déjà approuvés, équipe trop réduite).
-- [ ] Répercussion automatique dans `attendances` (statut « congé » sur la période approuvée).
-- [ ] Possibilité d'**annuler** une demande (selon son statut).
-- [ ] Historique des absences par employé et vue **calendrier d'équipe**.
-- [ ] Déclaration d'une **absence justifiée** a posteriori.
-
-**Livrables :** module congés complet avec workflow et soldes.
-
-**Validation :** une demande approuvée met bien à jour le solde **et** la présence quotidienne ; un rejet ne change rien.
-
----
-
-
-### 🔹 Phase 6 — Missions de terrain 
-
-**Objectif :** distinguer clairement « en mission » et « absent » (module 5).
-
-**Étapes**
-- [ ] Tables `missions`, `mission_members`, `mission_reports`.
-- [ ] Formulaire de **déclaration de mission** : projet, lieu, dates de départ et de retour, objectif, responsable de mission, personnel concerné.
-- [ ] **Workflow de validation** par le supérieur hiérarchique / coordinateur.
-- [ ] Répercussion automatique : statut **« mission »** dans les présences sur toute la période validée.
-- [ ] Gestion des **pointages en mission** (GPS sur le lieu de mission, ou confirmation du responsable).
-- [ ] **Rapport de mission** (texte + pièces jointes, photos).
-- [ ] **Confirmation du retour au bureau** (clôture de mission).
-- [ ] Carte **OpenStreetMap / Leaflet** des missions en cours.
-- [ ] Liste/filtre des missions par projet, période, statut.
-
-**Livrables :** module missions complet.
-
-**Validation :** un agent en mission validée n'apparaît jamais comme « absent » ; la mission clôturée génère un rapport consultable.
-
----
-
-### 🔹 Phase 7 — Réunions, formations et ateliers 
-
-**Objectif :** gérer les présences aux activités de l'ONG (module 6).
-
-**Étapes**
-- [ ] Tables `events`, `event_participants`, `external_participants`.
-- [ ] Création d'une activité : type (réunion, formation, atelier), thème, date, heure, lieu, projet, animateur.
-- [ ] Gestion de la **liste des participants** (internes + **externes** : bénéficiaires, partenaires, autorités locales, autres organisations).
-- [ ] Marquage des présences : manuel, **QR Code** de la session, ou auto-enregistrement via lien/QR.
-- [ ] **Signature électronique** (canvas JavaScript) enregistrée en image.
-- [ ] Génération automatique de la **feuille de présence PDF** (DomPDF) avec signatures.
-- [ ] **Rapport de participation** (nombre de participants, ventilation par sexe/organisation, taux de présence).
-- [ ] Gestion des participants récurrents (import d'une liste depuis Excel).
-
-**Livrables :** module activités + feuille de présence PDF.
-
-**Validation :** feuille de présence PDF conforme aux exigences des bailleurs (en-tête, projet, date, lieu, signatures).
-
----
-
-### 🔹 Phase 8 — Suivi des heures par projet 
-
-**Objectif :** relier les présences aux projets et bailleurs (module 7, partie suivi).
-
-**Étapes**
-- [ ] Imputation des heures prestées selon l'**affectation projet** (répartition en % ou saisie explicite par jour).
-- [ ] Vue « **Timesheet** » mensuelle par employé (heures par projet).
-- [ ] Calcul des **heures mobilisées par projet** et par bailleur.
-- [ ] Identification des ressources humaines mobilisées sur un projet (liste, équivalent temps plein).
-- [ ] Alerte en cas d'incohérence (total d'affectation ≠ 100 %, heures > capacité).
-
-**Livrables :** tableaux d'heures par projet, prêts pour les rapports.
-
-**Validation :** les heures cumulées par projet correspondent au total des heures prestées de l'employé.
-
----
-
-### 🔹 Phase 9 — Tableau de bord 
+### 🔹 Phase 5 — Tableau de bord 
 
 **Objectif :** donner une vue d'ensemble immédiate (module 1).
 
-> Une **version basique** (cartes d'indicateurs) est livrée dès le MVP ; les graphiques sont ajoutés ici.
+> Une **version avancée** (cartes d'indicateurs) est livrée dès le MVP ; les graphiques sont ajoutés ici.
 
 **Étapes**
 - [ ] Cartes d'indicateurs : effectif total, présents, absents, retards, en congé, en mission aujourd'hui.
@@ -542,7 +460,7 @@ Deux scénarios à implémenter :
 
 ---
 
-### 🔹 Phase 10 — Rapports et exports
+### 🔹 Phase 6 — Rapports et exports
 
 **Objectif :** produire les rapports exigés par RH, MEAL et bailleurs (module 8).
 
@@ -566,7 +484,7 @@ Deux scénarios à implémenter :
 
 ---
 
-### 🔹 Phase 11 — Notifications et alertes
+### 🔹 Phase 7 — Notifications et alertes
 
 **Objectif :** informer automatiquement les bonnes personnes (module 10).
 
@@ -588,6 +506,87 @@ Deux scénarios à implémenter :
 **Livrables :** notifications in-app + e-mails + tâches cron.
 
 **Validation :** chaque événement déclenche la notification attendue, une seule fois, au bon destinataire.
+
+
+### 🔹 Phase 8 — Absences et congés 
+
+**Objectif :** gérer les indisponibilités avec workflow de validation (module 4).
+
+**Étapes**
+- [ ] CRUD **types d'absences/congés** : annuel, maladie, maternité, paternité, permission exceptionnelle, absence justifiée / non justifiée, autorisation de sortie.
+- [ ] Paramétrage par type : payé ou non, justificatif obligatoire, quota annuel, délai de préavis.
+- [ ] **Soldes de congés** : calcul des droits, jours pris, jours restants, report éventuel.
+- [ ] Formulaire de **demande de congé** (dates, motif, calcul automatique des jours ouvrés hors fériés et week-ends).
+- [ ] Upload de **pièces justificatives** (certificat médical, etc.).
+- [ ] **Workflow de validation** : employé → responsable hiérarchique (→ RH si nécessaire) ; approbation/rejet avec commentaire.
+- [ ] Contrôle des **chevauchements** (congés déjà approuvés, équipe trop réduite).
+- [ ] Répercussion automatique dans `attendances` (statut « congé » sur la période approuvée).
+- [ ] Possibilité d'**annuler** une demande (selon son statut).
+- [ ] Historique des absences par employé et vue **calendrier d'équipe**.
+- [ ] Déclaration d'une **absence justifiée** a posteriori.
+
+**Livrables :** module congés complet avec workflow et soldes.
+
+**Validation :** une demande approuvée met bien à jour le solde **et** la présence quotidienne ; un rejet ne change rien.
+
+---
+
+
+### 🔹 Phase 9 — Missions de terrain 
+
+**Objectif :** distinguer clairement « en mission » et « absent » (module 5).
+
+**Étapes**
+- [ ] Tables `missions`, `mission_members`, `mission_reports`.
+- [ ] Formulaire de **déclaration de mission** : projet, lieu, dates de départ et de retour, objectif, responsable de mission, personnel concerné.
+- [ ] **Workflow de validation** par le supérieur hiérarchique / coordinateur.
+- [ ] Répercussion automatique : statut **« mission »** dans les présences sur toute la période validée.
+- [ ] Gestion des **pointages en mission** (GPS sur le lieu de mission, ou confirmation du responsable).
+- [ ] **Rapport de mission** (texte + pièces jointes, photos).
+- [ ] **Confirmation du retour au bureau** (clôture de mission).
+- [ ] Carte **OpenStreetMap / Leaflet** des missions en cours.
+- [ ] Liste/filtre des missions par projet, période, statut.
+
+**Livrables :** module missions complet.
+
+**Validation :** un agent en mission validée n'apparaît jamais comme « absent » ; la mission clôturée génère un rapport consultable.
+
+---
+
+### 🔹 Phase 10 — Réunions, formations et ateliers 
+
+**Objectif :** gérer les présences aux activités de l'ONG (module 6).
+
+**Étapes**
+- [ ] Tables `events`, `event_participants`, `external_participants`.
+- [ ] Création d'une activité : type (réunion, formation, atelier), thème, date, heure, lieu, projet, animateur.
+- [ ] Gestion de la **liste des participants** (internes + **externes** : bénéficiaires, partenaires, autorités locales, autres organisations).
+- [ ] Marquage des présences : manuel, **QR Code** de la session, ou auto-enregistrement via lien/QR.
+- [ ] **Signature électronique** (canvas JavaScript) enregistrée en image.
+- [ ] Génération automatique de la **feuille de présence PDF** (DomPDF) avec signatures.
+- [ ] **Rapport de participation** (nombre de participants, ventilation par sexe/organisation, taux de présence).
+- [ ] Gestion des participants récurrents (import d'une liste depuis Excel).
+
+**Livrables :** module activités + feuille de présence PDF.
+
+**Validation :** feuille de présence PDF conforme aux exigences des bailleurs (en-tête, projet, date, lieu, signatures).
+
+---
+
+### 🔹 Phase 11 — Suivi des heures par projet 
+
+**Objectif :** relier les présences aux projets et bailleurs (module 7, partie suivi).
+
+**Étapes**
+- [ ] Imputation des heures prestées selon l'**affectation projet** (répartition en % ou saisie explicite par jour).
+- [ ] Vue « **Timesheet** » mensuelle par employé (heures par projet).
+- [ ] Calcul des **heures mobilisées par projet** et par bailleur.
+- [ ] Identification des ressources humaines mobilisées sur un projet (liste, équivalent temps plein).
+- [ ] Alerte en cas d'incohérence (total d'affectation ≠ 100 %, heures > capacité).
+
+**Livrables :** tableaux d'heures par projet, prêts pour les rapports.
+
+**Validation :** les heures cumulées par projet correspondent au total des heures prestées de l'employé.
 
 ---
 

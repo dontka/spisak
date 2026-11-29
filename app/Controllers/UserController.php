@@ -7,6 +7,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\Flash;
+use App\Core\Phone;
 use App\Core\View;
 use PDO;
 
@@ -250,11 +251,6 @@ final class UserController
 
     private function normalizePhone(mixed $value): ?string
     {
-        $phone = preg_replace('/\D+/', '', trim((string) ($value ?? ''))) ?: '';
-        if ($phone === '') return null;
-        if (!preg_match('/^\d{10}$/', $phone)) {
-            throw new \InvalidArgumentException('Le numéro de téléphone doit contenir exactement 10 chiffres.');
-        }
-        return $phone;
+        return Phone::normalize($value);
     }
 }
