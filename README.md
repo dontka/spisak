@@ -237,6 +237,21 @@ Le QR encode une URL d’identification signée par `APP_KEY`. La validation est
 
 La liaison compte–employé est disponible depuis `/admin/users/create` et `/admin/users/{id}/edit`. Les affectations sont historisées dans `employee_projects` ; une modification cible une affectation précise et le contrôle des 100 % ne considère que les périodes qui se chevauchent.
 
+## Phase 6 — Rapports et exports
+
+La route `/admin/reports` est accessible aux utilisateurs disposant de `reports.view`. L’export nécessite en plus `reports.export`. Chaque type de rapport est protégé par une permission dédiée : `reports.attendance`, `reports.individual`, `reports.project`, `reports.department`, `reports.absenteeism`, `reports.missions` et `reports.training`. Les résultats restent limités au périmètre de l’utilisateur (rôle, employé lié et supervision).
+
+Rapports disponibles :
+
+- journalier, hebdomadaire et mensuel ;
+- individuel ;
+- par projet et par département ;
+- absentéisme ;
+- missions ;
+- formations (structure prête, en attente de données de formation).
+
+Chaque rapport peut être consulté dans l’application ou exporté en CSV UTF-8 avec BOM, Excel `.xlsx` mis en forme ou PDF A4 paysage avec en-tête Spisak et pagination. Chaque export est enregistré dans `audit_logs` avec son type, son format et sa période.
+
 ## Phase 4 — Présences et pointages
 
 Le guide utilisateur complet est disponible depuis [`/guide`](http://localhost/guide), y compris avant connexion. Il explique les parcours disponibles jusqu’à la Phase 4 et les limites des fonctionnalités encore prévues.

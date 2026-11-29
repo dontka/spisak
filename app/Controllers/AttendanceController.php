@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Audit;
 use App\Core\Csrf;
 use App\Core\Flash;
 use App\Core\View;
@@ -105,8 +106,11 @@ final class AttendanceController
         $reason = trim((string) ($_POST['reason'] ?? ''));
         if (!$attendance || $reason === '') throw new \InvalidArgumentException('Pointage ou motif invalide.');
         $toDateTime = static function (string $date, mixed $time): ?string { $time = trim((string) $time); return $time === '' ? null : $date . ' ' . (strlen($time) === 5 ? $time . ':00' : $time); };
+        $requestedCheckIn = $toDateTime($attendance['work_date'], $_POST['check_in'] ?? '');
+        $requestedCheckOut = $toDateTime($attendance['work_date'], $_POST['check_out'] ?? '');
         $statement = $this->pdo->prepare('INSERT INTO attendance_corrections (attendance_id,employee_id,requested_by,requested_check_in,requested_check_out,reason) VALUES (:attendance_id,:employee_id,:requested_by,:requested_check_in,:requested_check_out,:reason)');
-        $statement->execute(['attendance_id' => $attendanceId, 'employee_id' => $employee['id'], 'requested_by' => Auth::user()['id'], 'requested_check_in' => $toDateTime($attendance['work_date'], $_POST['check_in'] ?? ''), 'requested_check_out' => $toDateTime($attendance['work_date'], $_POST['check_out'] ?? ''), 'reason' => $reason]);
+        $statement->execute(['attendance_id' => $attendanceId, 'employee_id' => $employee['id'], 'requested_by' => Auth::user()['id'], 'requested_check_in' => $requestedCheckIn, 'requested_check_out' => $requestedCheckOut, 'reason' => $reason]);
+        Audit::log($this->pdo, 'attendance.correction_requested', 'attendance_correction', (string) $this->pdo->lastInsertId(), ['attendance_id' => $attendanceId, 'employee_id' => (int) $employee['id'], 'current' => ['check_in' => $attendance['check_in'], 'check_out' => $attendance['check_out'], 'status' => $attendance['status']], 'requested' => ['check_in' => $requestedCheckIn, 'check_out' => $requestedCheckOut], 'reason' => $reason]);
         Flash::add('success', 'Demande de correction envoyée.'); header('Location: /attendance/history'); exit;
     }
 

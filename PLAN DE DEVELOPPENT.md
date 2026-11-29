@@ -446,13 +446,13 @@ Deux scénarios à implémenter :
 > Une **version avancée** (cartes d'indicateurs) est livrée dès le MVP ; les graphiques sont ajoutés ici.
 
 **Étapes**
-- [ ] Cartes d'indicateurs : effectif total, présents, absents, retards, en congé, en mission aujourd'hui.
-- [ ] Taux global de présence et taux d'absentéisme (période sélectionnable).
-- [ ] Graphiques **Chart.js** : évolution des présences (7/30 jours), répartition par statut, présence par département, présence par projet.
-- [ ] Liste des **alertes** : retards répétés, fins de contrat proches, demandes en attente de validation.
-- [ ] **Dashboard adapté au rôle** : l'employé voit ses données, le chef de projet son équipe, la RH tout.
-- [ ] Filtres (bureau, département, projet, période).
-- [ ] Optimisation : requêtes agrégées + index SQL (éventuel cache court).
+- [x] Cartes d'indicateurs : effectif total, présents, absents, retards, en congé, en mission aujourd'hui.
+- [x] Taux global de présence et taux d'absentéisme (période sélectionnable).
+- [x] Graphiques **Chart.js** : évolution des présences (7/30 jours), répartition par statut, présence par département, présence par projet.
+- [x] Liste des **alertes** : retards répétés, fins de contrat proches, demandes en attente de validation.
+- [x] **Dashboard adapté au rôle** : l'employé voit ses données, le chef de projet son équipe, la RH tout.
+- [x] Filtres (bureau, département, projet, période).
+- [x] Optimisation : requêtes agrégées + index SQL (éventuel cache court).
 
 **Livrables :** dashboard par profil.
 
@@ -465,17 +465,17 @@ Deux scénarios à implémenter :
 **Objectif :** produire les rapports exigés par RH, MEAL et bailleurs (module 8).
 
 **Étapes**
-- [ ] Construire un **moteur de rapports** commun (filtres → requête → jeu de données → export).
-- [ ] Rapport **journalier** : présents, absents, retards.
-- [ ] Rapport **hebdomadaire** : évolution des présences.
-- [ ] Rapport **mensuel** : statistiques et synthèse.
-- [ ] Rapport **individuel** : historique d'un employé.
-- [ ] Rapport **par projet** et **par département**.
-- [ ] Rapport d'**absentéisme** (taux, causes, tendances).
-- [ ] Rapport des **missions** (personnel mobilisé, durée).
+- [x] Construire un **moteur de rapports** commun (filtres → requête → jeu de données → export).
+- [x] Rapport **journalier** : présents, absents, retards.
+- [x] Rapport **hebdomadaire** : évolution des présences.
+- [x] Rapport **mensuel** : statistiques et synthèse.
+- [x] Rapport **individuel** : historique d'un employé.
+- [x] Rapport **par projet** et **par département**.
+- [x] Rapport d'**absentéisme** (taux, causes, tendances).
+- [x] Rapport des **missions** (personnel mobilisé, durée).
 - [ ] Rapport des **formations** (participation).
-- [ ] Exports **PDF** (DomPDF, en-tête de l'ONG, logo, pagination), **Excel** (PhpSpreadsheet, mise en forme) et **CSV** (UTF-8 avec BOM pour Excel).
-- [ ] Gestion des **permissions d'export** et traçabilité des exports dans l'audit.
+- [x] Exports **PDF** (DomPDF, en-tête de l'ONG, logo, pagination), **Excel** (PhpSpreadsheet, mise en forme) et **CSV** (UTF-8 avec BOM pour Excel).
+- [x] Gestion des **permissions d'export** et traçabilité des exports dans l'audit.
 - [ ] Gestion des gros volumes (génération par lots ou en tâche de fond si nécessaire).
 
 **Livrables :** 9 rapports exportables en 3 formats.

@@ -15,6 +15,8 @@ use App\Controllers\EmployeeController;
 use App\Controllers\ReferentialController;
 use App\Controllers\AttendanceController;
 use App\Controllers\AccessController;
+use App\Controllers\DashboardController;
+use App\Controllers\ReportController;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
@@ -74,6 +76,8 @@ $employeeController = new EmployeeController($pdo);
 $referentialController = new ReferentialController($pdo);
 $attendanceController = new AttendanceController($pdo, $config);
 $accessController = new AccessController($pdo);
+$dashboardController = new DashboardController($pdo);
+$reportController = new ReportController($pdo);
 $router = new Router();
 $router->get('/', static fn (): string => View::render('home', [
     'title' => 'Accueil',
@@ -94,10 +98,9 @@ $router->get('/forgot-password', [$authController, 'showForgotPassword']);
 $router->post('/forgot-password', [$authController, 'forgotPassword']);
 $router->get('/reset-password', [$authController, 'showResetPassword']);
 $router->post('/reset-password', [$authController, 'resetPassword']);
-$router->get('/dashboard', static function (): string {
-    Auth::requireLogin();
-    return View::render('dashboard', ['title' => 'Tableau de bord', 'user' => Auth::user()]);
-});
+$router->get('/dashboard', [$dashboardController, 'index']);
+$router->get('/admin/reports', [$reportController, 'index']);
+$router->get('/admin/reports/export', [$reportController, 'export']);
 $router->get('/attendance', [$attendanceController, 'mobile']);
 $router->get('/attendance/history', [$attendanceController, 'history']);
 $router->post('/attendance/corrections', [$attendanceController, 'requestCorrection']);

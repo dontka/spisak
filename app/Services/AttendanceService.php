@@ -72,58 +72,102 @@ final class AttendanceService
     public function reviewCorrection(int $correctionId, int $reviewerId, string $decision, ?string $note = null): void
     {
         if (!in_array($decision, ['approved', 'rejected'], true)) throw new \InvalidArgumentException('Décision de correction invalide.');
-        $statement = $this->pdo->prepare('SELECT * FROM attendance_corrections WHERE id=:id AND status="pending"');
-        $statement->execute(['id' => $correctionId]);
-        $correction = $statement->fetch();
-        if (!$correction) throw new \InvalidArgumentException('Correction introuvable ou déjà traitée.');
-        $update = $this->pdo->prepare('UPDATE attendance_corrections SET status=:status,reviewed_by=:reviewed_by,reviewed_at=NOW(),reviewer_note=:note WHERE id=:id');
-        $update->execute(['status' => $decision, 'reviewed_by' => $reviewerId, 'note' => $note, 'id' => $correctionId]);
-        if ($decision === 'approved') {
-            $attendance = $this->find((int) $correction['employee_id'], (string) $this->attendanceDate((int) $correction['attendance_id']));
-            if ($attendance) {
+        $this->pdo->beginTransaction();
+        try {
+            $statement = $this->pdo->prepare('SELECT * FROM attendance_corrections WHERE id=:id AND status="pending" FOR UPDATE');
+            $statement->execute(['id' => $correctionId]);
+            $correction = $statement->fetch();
+            if (!$correction) throw new \InvalidArgumentException('Correction introuvable ou déjà traitée.');
+
+            $date = $this->attendanceDate((int) $correction['attendance_id']);
+            $before = $this->find((int) $correction['employee_id'], $date);
+            $update = $this->pdo->prepare('UPDATE attendance_corrections SET status=:status,reviewed_by=:reviewed_by,reviewed_at=NOW(),reviewer_note=:note WHERE id=:id');
+            $update->execute(['status' => $decision, 'reviewed_by' => $reviewerId, 'note' => $note, 'id' => $correctionId]);
+
+            $after = $before;
+            if ($decision === 'approved' && $before) {
                 $apply = $this->pdo->prepare('UPDATE attendances SET check_in=:check_in,check_out=:check_out,source="manual",recorded_by=:recorded_by WHERE id=:id');
-                $apply->execute(['check_in' => $correction['requested_check_in'], 'check_out' => $correction['requested_check_out'], 'recorded_by' => $reviewerId, 'id' => $attendance['id']]);
-                $this->recalculate((int) $correction['employee_id'], $this->attendanceDate((int) $correction['attendance_id']));
+                $apply->execute(['check_in' => $correction['requested_check_in'], 'check_out' => $correction['requested_check_out'], 'recorded_by' => $reviewerId, 'id' => $before['id']]);
+                $this->recalculate((int) $correction['employee_id'], $date);
+                $after = $this->find((int) $correction['employee_id'], $date);
             }
+
+            Audit::log($this->pdo, 'attendance.correction_reviewed', 'attendance_correction', (string) $correctionId, [
+                'decision' => $decision,
+                'attendance_id' => (int) $correction['attendance_id'],
+                'employee_id' => (int) $correction['employee_id'],
+                'reason' => $correction['reason'],
+                'reviewer_note' => $note,
+                'before' => $before ? ['check_in' => $before['check_in'], 'check_out' => $before['check_out'], 'status' => $before['status']] : null,
+                'requested' => ['check_in' => $correction['requested_check_in'], 'check_out' => $correction['requested_check_out']],
+                'after' => $after ? ['check_in' => $after['check_in'], 'check_out' => $after['check_out'], 'status' => $after['status']] : null,
+            ]);
+            $this->pdo->commit();
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
         }
     }
 
     public function recordArrival(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null): array
     {
         $date = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d');
-        $context = $this->today($employeeId, $date);
-        if (in_array($context['day']['status'], ['holiday', 'rest'], true)) {
-            throw new \InvalidArgumentException('Aucun pointage n’est attendu aujourd’hui : ' . $context['day']['label'] . '.');
+        $this->pdo->beginTransaction();
+        try {
+            $context = $this->today($employeeId, $date);
+            if (in_array($context['day']['status'], ['holiday', 'rest'], true)) {
+                throw new \InvalidArgumentException('Aucun pointage n’est attendu aujourd’hui : ' . $context['day']['label'] . '.');
+            }
+            if ($context['attendance'] && $context['attendance']['check_in']) {
+                throw new \InvalidArgumentException('L’arrivée est déjà enregistrée pour aujourd’hui.');
+            }
+            $geo = $this->geoStatus($context['day']['employee'], $latitude, $longitude);
+            $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
+            try {
+                $this->save($employeeId, $date, $now, null, $source, $userId, $latitude, $longitude, $geo, null);
+            } catch (\PDOException $exception) {
+                if ((string) $exception->getCode() === '23000') {
+                    throw new \InvalidArgumentException('L’arrivée vient d’être enregistrée par une autre action.');
+                }
+                throw $exception;
+            }
+            $this->recalculate($employeeId, $date);
+            Audit::log($this->pdo, 'attendance.arrival', 'attendance', $employeeId . ':' . $date, ['source' => $source, 'geo_status' => $geo]);
+            $attendance = $this->find($employeeId, $date) ?? [];
+            $this->pdo->commit();
+            return $attendance;
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
         }
-        if ($context['attendance'] && $context['attendance']['check_in']) {
-            throw new \InvalidArgumentException('L’arrivée est déjà enregistrée pour aujourd’hui.');
-        }
-        $geo = $this->geoStatus($context['day']['employee'], $latitude, $longitude);
-        $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
-        $this->save($employeeId, $date, $now, null, $source, $userId, $latitude, $longitude, $geo, null);
-        $this->recalculate($employeeId, $date);
-        Audit::log($this->pdo, 'attendance.arrival', 'attendance', $employeeId . ':' . $date, ['source' => $source, 'geo_status' => $geo]);
-        return $this->find($employeeId, $date) ?? [];
     }
 
     public function recordDeparture(int $employeeId, int $userId, string $source = 'mobile', ?float $latitude = null, ?float $longitude = null): array
     {
         $date = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d');
-        $attendance = $this->find($employeeId, $date);
-        if (!$attendance || !$attendance['check_in']) {
-            throw new \InvalidArgumentException('Enregistrez d’abord votre arrivée.');
+        $this->pdo->beginTransaction();
+        try {
+            $attendance = $this->findForUpdate($employeeId, $date);
+            if (!$attendance || !$attendance['check_in']) {
+                throw new \InvalidArgumentException('Enregistrez d’abord votre arrivée.');
+            }
+            if ($attendance['check_out']) {
+                throw new \InvalidArgumentException('Le départ est déjà enregistré pour aujourd’hui.');
+            }
+            $employee = $this->employee($employeeId);
+            $geo = $this->geoStatus($employee ?: [], $latitude, $longitude);
+            $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
+            $statement = $this->pdo->prepare('UPDATE attendances SET check_out = :check_out, source = :source, recorded_by = :recorded_by, latitude = COALESCE(:latitude, latitude), longitude = COALESCE(:longitude, longitude), geo_status = :geo_status WHERE id = :id');
+            $statement->execute(['check_out' => $now, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geo, 'id' => $attendance['id']]);
+            $this->recalculate($employeeId, $date);
+            Audit::log($this->pdo, 'attendance.departure', 'attendance', $employeeId . ':' . $date, ['source' => $source, 'geo_status' => $geo]);
+            $updated = $this->find($employeeId, $date) ?? [];
+            $this->pdo->commit();
+            return $updated;
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $exception;
         }
-        if ($attendance['check_out']) {
-            throw new \InvalidArgumentException('Le départ est déjà enregistré pour aujourd’hui.');
-        }
-        $employee = $this->employee($employeeId);
-        $geo = $this->geoStatus($employee ?: [], $latitude, $longitude);
-        $now = (new \DateTimeImmutable('now', $this->timezone))->format('Y-m-d H:i:s');
-        $statement = $this->pdo->prepare('UPDATE attendances SET check_out = :check_out, source = :source, recorded_by = :recorded_by, latitude = COALESCE(:latitude, latitude), longitude = COALESCE(:longitude, longitude), geo_status = :geo_status WHERE id = :id');
-        $statement->execute(['check_out' => $now, 'source' => $source, 'recorded_by' => $userId, 'latitude' => $latitude, 'longitude' => $longitude, 'geo_status' => $geo, 'id' => $attendance['id']]);
-        $this->recalculate($employeeId, $date);
-        Audit::log($this->pdo, 'attendance.departure', 'attendance', $employeeId . ':' . $date, ['source' => $source, 'geo_status' => $geo]);
-        return $this->find($employeeId, $date) ?? [];
     }
 
     public function recordManual(int $employeeId, int $userId, string $date, string $status, ?string $checkIn, ?string $checkOut, ?int $breakMinutes, ?string $note): array
@@ -225,6 +269,13 @@ final class AttendanceService
     private function find(int $employeeId, string $date): ?array
     {
         $statement = $this->pdo->prepare('SELECT * FROM attendances WHERE employee_id=:employee_id AND work_date=:work_date');
+        $statement->execute(['employee_id' => $employeeId, 'work_date' => $date]);
+        return $statement->fetch() ?: null;
+    }
+
+    private function findForUpdate(int $employeeId, string $date): ?array
+    {
+        $statement = $this->pdo->prepare('SELECT * FROM attendances WHERE employee_id=:employee_id AND work_date=:work_date FOR UPDATE');
         $statement->execute(['employee_id' => $employeeId, 'work_date' => $date]);
         return $statement->fetch() ?: null;
     }

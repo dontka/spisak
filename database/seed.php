@@ -20,6 +20,13 @@ $permissions = [
     ['dashboard.view', 'Consulter le tableau de bord'], ['users.view', 'Consulter les utilisateurs'], ['users.create', 'Créer des utilisateurs'], ['users.edit', 'Modifier et désactiver des utilisateurs'], ['audit.view', 'Consulter le journal d’audit'], ['attendance.view', 'Consulter les présences'], ['attendance.create', 'Saisir des présences'], ['attendance.correct', 'Corriger des pointages'], ['attendance.manage', 'Gérer le pointage de masse, les QR de site et les paramètres de présence'], ['leave.view', 'Consulter les congés'], ['leave.create', 'Créer une demande de congé'], ['leave.approve', 'Valider les congés'], ['reports.export', 'Exporter les rapports'],
 ];
 
+$permissions = array_merge($permissions, [
+    ['reports.view', 'Consulter les rapports'], ['reports.attendance', 'Rapports de presence'],
+    ['reports.individual', 'Rapports individuels'], ['reports.project', 'Rapports par projet'],
+    ['reports.department', 'Rapports par departement'], ['reports.absenteeism', 'Rapports d absenteisme'],
+    ['reports.missions', 'Rapports de missions'], ['reports.training', 'Rapports de formations'],
+]);
+
 $roleIds = [];
 $roleStatement = $pdo->prepare('INSERT INTO roles (name, slug, description) VALUES (:name, :slug, :description) ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description)');
 foreach ($roles as [$name, $slug, $description]) {
@@ -44,11 +51,11 @@ foreach ($roleIds as $slug => $roleId) {
     $granted = match ($slug) {
         'super-admin' => $allPermissions,
         'rh' => $allPermissions,
-        'coordinateur' => ['dashboard.view', 'users.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view', 'leave.approve', 'reports.export'],
-        'chef-projet' => ['dashboard.view', 'users.view', 'attendance.view', 'leave.view', 'reports.export'],
-        'superviseur-terrain' => ['dashboard.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view'],
-        'employe' => ['dashboard.view', 'attendance.view', 'attendance.create', 'leave.view', 'leave.create'],
-        'auditeur' => ['dashboard.view', 'users.view', 'audit.view', 'attendance.view', 'leave.view', 'reports.export'],
+        'coordinateur' => ['dashboard.view', 'users.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view', 'leave.approve', 'reports.view', 'reports.export', 'reports.attendance', 'reports.project', 'reports.department', 'reports.absenteeism', 'reports.missions'],
+        'chef-projet' => ['dashboard.view', 'users.view', 'attendance.view', 'leave.view', 'reports.view', 'reports.export', 'reports.attendance', 'reports.individual', 'reports.project'],
+        'superviseur-terrain' => ['dashboard.view', 'attendance.view', 'attendance.create', 'attendance.correct', 'attendance.manage', 'leave.view', 'reports.view', 'reports.attendance', 'reports.individual'],
+        'employe' => ['dashboard.view', 'attendance.view', 'attendance.create', 'leave.view', 'leave.create', 'reports.view', 'reports.individual'],
+        'auditeur' => ['dashboard.view', 'users.view', 'audit.view', 'attendance.view', 'leave.view', 'reports.view', 'reports.export', 'reports.attendance', 'reports.individual', 'reports.project', 'reports.department', 'reports.absenteeism', 'reports.missions', 'reports.training'],
         default => [],
     };
     foreach ($granted as $permission) {
