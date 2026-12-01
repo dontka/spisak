@@ -22,6 +22,117 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('[data-pwa-install-close]')?.addEventListener('click', () => { hideInstallBanner(); try { window.localStorage.setItem(installStorageKey, '1'); } catch (error) {} });
     window.addEventListener('appinstalled', () => { installPrompt = null; hideInstallBanner(); try { window.localStorage.setItem(installStorageKey, '1'); } catch (error) {} });
 
+    const scanner = document.querySelector('[data-qr-scanner]');
+    if (scanner) {
+        const openButton = scanner.querySelector('[data-qr-scanner-open]');
+        const closeButton = scanner.querySelector('[data-qr-scanner-close]');
+        const fileInput = scanner.querySelector('[data-qr-scanner-file]');
+        const panel = scanner.querySelector('[data-qr-scanner-panel]');
+        const video = scanner.querySelector('[data-qr-scanner-video]');
+        const status = scanner.querySelector('[data-qr-scanner-status]');
+        let stream = null;
+        let animationFrame = null;
+        let detector = null;
+        let jsQrPromise = null;
+        let canvas = null;
+        let canvasContext = null;
+        let navigating = false;
+        const setStatus = (message, isError = false) => { if (status) { status.textContent = message; status.classList.toggle('text-danger', isError); } };
+        const stopCamera = () => { if (animationFrame) cancelAnimationFrame(animationFrame); animationFrame = null; if (stream) stream.getTracks().forEach((track) => track.stop()); stream = null; if (video) video.srcObject = null; if (panel) panel.hidden = true; };
+        const openScannedUrl = (rawValue) => {
+            if (navigating) return;
+            try {
+                const target = new URL(rawValue, window.location.origin);
+                if (target.origin !== window.location.origin || target.pathname !== '/attendance/qr/site' || !target.searchParams.get('token')) throw new Error('QR non autorisé');
+                navigating = true;
+                stopCamera();
+                window.location.assign(target.href);
+            } catch (error) {
+                setStatus('Ce QR n’est pas un QR de site Spisak valide.', true);
+            }
+        };
+        const scanVideo = async () => {
+            if ((!detector && !window.jsQR) || !video || navigating) return;
+            try {
+                if (detector) {
+                    const results = await detector.detect(video);
+                    if (results.length > 0) { openScannedUrl(results[0].rawValue); return; }
+                } else if (canvas && canvasContext && video.readyState >= 2) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    canvasContext.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const image = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+                    const result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' });
+                    if (result?.data) { openScannedUrl(result.data); return; }
+                }
+            } catch (error) {}
+            animationFrame = requestAnimationFrame(scanVideo);
+        };
+        const loadJsQr = () => {
+            if (window.jsQR) return Promise.resolve(window.jsQR);
+            if (jsQrPromise) return jsQrPromise;
+            jsQrPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+                script.async = true;
+                script.onload = () => window.jsQR ? resolve(window.jsQR) : reject(new Error('jsQR indisponible'));
+                script.onerror = () => reject(new Error('Chargement du lecteur QR impossible'));
+                document.head.appendChild(script);
+            });
+            return jsQrPromise;
+        };
+        const createDetector = () => {
+            if (!('BarcodeDetector' in window)) return null;
+            try { return new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (error) { return new window.BarcodeDetector(); }
+        };
+        openButton?.addEventListener('click', async () => {
+            detector = createDetector();
+            if (!navigator.mediaDevices?.getUserMedia) { setStatus('La caméra nécessite une connexion HTTPS et un navigateur autorisé.', true); return; }
+            try {
+                if (!detector) {
+                    setStatus('Chargement du lecteur QR…');
+                    await loadJsQr();
+                    canvas = document.createElement('canvas');
+                    canvasContext = canvas.getContext('2d', { willReadFrequently: true });
+                }
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+                video.srcObject = stream;
+                panel.hidden = false;
+                setStatus('Pointez la caméra vers le QR du site.');
+                await video.play();
+                scanVideo();
+            } catch (error) { stopCamera(); setStatus('Accès à la caméra refusé ou indisponible. Autorisez la caméra dans le navigateur.', true); }
+        });
+        closeButton?.addEventListener('click', () => { stopCamera(); setStatus('Scanner fermé.'); });
+        fileInput?.addEventListener('change', async () => {
+            const file = fileInput.files?.[0];
+            if (!file) return;
+            detector = createDetector();
+            try {
+                const bitmap = await createImageBitmap(file);
+                let result = null;
+                if (detector) {
+                    const results = await detector.detect(bitmap);
+                    result = results[0]?.rawValue || null;
+                } else {
+                    await loadJsQr();
+                    canvas = document.createElement('canvas');
+                    canvas.width = bitmap.width;
+                    canvas.height = bitmap.height;
+                    canvasContext = canvas.getContext('2d', { willReadFrequently: true });
+                    canvasContext.drawImage(bitmap, 0, 0);
+                    const image = canvasContext.getImageData(0, 0, canvas.width, canvas.height);
+                    result = window.jsQR(image.data, image.width, image.height, { inversionAttempts: 'attemptBoth' })?.data || null;
+                }
+                bitmap.close?.();
+                if (result) openScannedUrl(result);
+                else setStatus('Aucun QR de site détecté dans cette image.', true);
+            } catch (error) { setStatus('Impossible de charger ou de lire cette image QR.', true); }
+            fileInput.value = '';
+        });
+        window.addEventListener('pagehide', stopCamera);
+    }
+
     const queueDb = () => new Promise((resolve, reject) => { const request = indexedDB.open('spisak-offline', 1); request.onupgradeneeded = () => request.result.createObjectStore('attendance-queue', { keyPath: 'id', autoIncrement: true }); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
     const queueAttendance = async (form) => {
         const payload = Object.fromEntries(new FormData(form).entries());

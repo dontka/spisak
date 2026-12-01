@@ -58,9 +58,21 @@ if (($config['env'] ?? 'local') === 'local' && $configuredRpId === '' && preg_ma
 ErrorHandler::register($config);
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
+    // Isoler Spisak des autres applications Laragon qui utilisent PHPSESSID.
+    session_name('SPISAKSESSID');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_strict_mode', '1');
+    // Conserver la session après la fermeture du navigateur ou de la PWA.
+    // La durée est configurable en secondes et vaut dix ans par défaut.
+    $sessionLifetime = max(86400, (int) ($_ENV['SESSION_LIFETIME'] ?? 315360000));
+    ini_set('session.gc_maxlifetime', (string) $sessionLifetime);
+    $forwardedProto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
+    $requestIsHttps = ($_SERVER['HTTPS'] ?? 'off') !== 'off' || $forwardedProto === 'https';
     session_set_cookie_params([
+        'lifetime' => $sessionLifetime,
+        'path' => '/',
         'httponly' => true,
-        'secure' => ($config['force_https'] ?? false) || (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'secure' => ($config['force_https'] ?? false) || $requestIsHttps,
         'samesite' => 'Lax',
     ]);
     session_start();

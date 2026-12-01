@@ -13,6 +13,18 @@ if (is_file($root . '/.env')) {
 $required = ['APP_ENV', 'APP_DEBUG', 'APP_URL', 'APP_KEY', 'DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASS', 'WEBAUTHN_RP_ID', 'WEBAUTHN_ORIGIN', 'MAIL_HOST', 'MAIL_PORT', 'MAIL_FROM_ADDRESS'];
 $missing = array_values(array_filter($required, static fn (string $key): bool => !isset($_ENV[$key]) || trim((string) $_ENV[$key]) === ''));
 $errors = [];
+$publicFiles = [
+    'manifest.json',
+    'sw.js',
+    'offline.html',
+    'assets/images/pwa-icon-192.png',
+    'assets/images/pwa-icon-512.png',
+];
+foreach ($publicFiles as $publicFile) {
+    if (!is_file($root . '/public/' . $publicFile)) {
+        $errors[] = 'Fichier PWA manquant : public/' . $publicFile;
+    }
+}
 if ($missing !== []) $errors[] = 'Variables manquantes : ' . implode(', ', $missing);
 if (($_ENV['APP_ENV'] ?? '') !== 'production') $errors[] = 'APP_ENV doit être production.';
 if (filter_var($_ENV['APP_DEBUG'] ?? true, FILTER_VALIDATE_BOOLEAN)) $errors[] = 'APP_DEBUG doit être false.';

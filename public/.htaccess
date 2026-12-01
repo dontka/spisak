@@ -1,6 +1,10 @@
 Options -Indexes
 RewriteEngine On
 
+# Les navigateurs utilisent ces types pour détecter correctement une PWA.
+AddType application/manifest+json .json
+AddType application/javascript .js
+
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]

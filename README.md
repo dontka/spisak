@@ -35,7 +35,7 @@ Ouvrir ensuite `http://localhost:8110`.
 
 ## Déploiement en production
 
-Le document racine du serveur web doit être le dossier `public/`. Les dossiers `app/`, `database/`, `cron/`, `storage/` et le fichier `.env` ne doivent jamais être publiquement accessibles. Des fichiers `.htaccess` de protection sont également présents, mais la configuration du virtual host reste obligatoire. Si l’hébergeur impose la racine du projet comme document root, le `.htaccess` racine contient une compatibilité de secours pour servir `public/assets/`; cette configuration reste moins sûre et doit être remplacée par un document root pointant vers `public/` dès que possible.
+Le document racine du serveur web doit être le dossier `public/`. Les dossiers `app/`, `database/`, `cron/`, `storage/` et le fichier `.env` ne doivent jamais être publiquement accessibles. Des fichiers `.htaccess` de protection sont également présents, mais la configuration du virtual host reste obligatoire. Si l’hébergeur impose la racine du projet comme document root, le `.htaccess` racine contient une compatibilité de secours pour servir les assets et les fichiers PWA ; cette configuration reste moins sûre et doit être remplacée par un document root pointant vers `public/` dès que possible.
 
 Préparer le serveur :
 
@@ -53,6 +53,7 @@ Renseigner ensuite `.env` avec :
 - un compte MySQL dédié à l’application, sans utiliser `root` ;
 - un serveur SMTP réel et une adresse d’expédition autorisée ;
 - `APP_FORCE_HTTPS=true`.
+- `SESSION_LIFETIME=315360000` pour conserver la session après la fermeture du navigateur ou de la PWA.
 
 Exemple pour le domaine `afiazone.com` :
 
@@ -97,6 +98,16 @@ composer seed
 Le compte administrateur doit être créé avec un `ADMIN_PASSWORD` temporaire défini uniquement pendant le seed, puis ce mot de passe doit être changé après la première connexion. Ne versionnez jamais `.env`, les journaux, les exports ou les photos téléversées.
 
 Planifier également `cron/close_attendance.php` après la fin de la journée de travail et mettre en place des sauvegardes chiffrées de la base de données et du stockage des fichiers.
+
+Après chaque déploiement, vérifier que les fichiers PWA sont bien présents sur le serveur :
+
+```bash
+ls -l public/manifest.json public/sw.js public/offline.html public/assets/images/pwa-icon-192.png public/assets/images/pwa-icon-512.png
+curl -I https://afiazone.com/manifest.json
+curl -I https://afiazone.com/sw.js
+```
+
+Le manifeste doit répondre avec `200` et un type JSON (`application/manifest+json` ou `application/json`). Le service worker doit répondre avec `200` et un type JavaScript (`application/javascript` ou `text/javascript`). Si l'un de ces chemins renvoie une page HTML, un contenu vide ou un `404`, le navigateur ne proposera pas l'installation de Spisak. Dans ce cas, configurez le document root sur `.../spisak/public`, ou redéployez les fichiers `public/manifest.json`, `public/sw.js` et `public/offline.html` avec la règle correspondante du [`.htaccess` racine](.htaccess).
 
 ## Phase 2 — Authentification
 
@@ -284,7 +295,10 @@ Routes disponibles :
 - `/attendance/qr/employee/{id}` : validation du QR personnel présent sur le badge ;
 - `/admin/attendance/site-qr` : génération d’un QR de site temporaire ;
 - `/attendance/qr/site` : pointage via QR temporaire du site ;
+- `/attendance` : le bouton **Scanner le QR du site** permet à l’employé d’ouvrir la caméra de son appareil et de scanner directement le QR affiché par le superviseur ;
 - `/admin/employees/{id}/attendance` : historique d’un employé pour les responsables.
+
+Dans `/attendance`, le bouton **Ouvrir le scanner** utilise la caméra arrière pour lire directement le QR du site. Les navigateurs qui ne fournissent pas l’API native `BarcodeDetector` utilisent automatiquement un lecteur QR de secours. Le lien lu est limité au domaine Spisak et le serveur effectue toujours la validation finale du token.
 
 Les corrections de pointage sont demandées depuis l’historique individuel et traitées depuis `/admin/attendance`. Une approbation applique les heures demandées et recalcule automatiquement retard, départ anticipé et durée travaillée.
 
@@ -294,11 +308,15 @@ La position GPS est récupérée côté navigateur lorsque nécessaire, puis la 
 
 ## Phase 7 - PWA et mode hors-ligne
 
-Spisak est installable depuis un navigateur compatible via [`manifest.json`](public/manifest.json). Le service worker [`sw.js`](public/sw.js) met en cache uniquement les ressources publiques et affiche [`offline.html`](public/offline.html) lorsque le réseau est indisponible ; les pages authentifiées et leurs données ne sont jamais conservées dans le cache.
+Spisak est installable depuis un navigateur compatible via [`manifest.json`](public/manifest.json). Le service worker [`sw.js`](public/sw.js) met en cache uniquement les ressources publiques et affiche [`offline.html`](public/offline.html) lorsque le réseau est indisponible ; les pages authentifiées et leurs données ne sont jamais conservées dans le cache. Le bouton d'installation n'est proposé que lorsque le navigateur déclenche `beforeinstallprompt` ; il n'est pas possible de forcer cette invite depuis JavaScript.
 
 Sur `/attendance`, un pointage mobile effectué sans réseau est placé dans une file IndexedDB locale. Il est envoyé automatiquement au retour de la connexion, via Background Sync ou l'événement `online`. Le serveur conserve l'horodatage client, limite son écart à 24 heures dans le passé et 5 minutes dans le futur, et marque le pointage `synced_offline = 1` avec une revue `pending` visible dans le pointage de masse.
 
-L'installation, le GPS et la synchronisation nécessitent HTTPS en production (localhost reste accepté pour le développement). Les notifications Push ne sont pas activées dans cette phase.
+L'installation, le GPS et la synchronisation nécessitent HTTPS en production (localhost reste accepté pour le développement). Sur iPhone/iPad, Safari n'affiche pas toujours le bouton d'installation automatique : utilisez **Partager**, puis **Ajouter à l'écran d'accueil** ou **Ouvrir comme app web**. Les notifications Push ne sont pas activées dans cette phase.
+
+#### Compatibilité des anciens téléphones
+
+Les anciens WebView Android peuvent ne pas comprendre certains scripts JavaScript modernes et afficher un arrêt de l'application installée. Spisak détecte alors le navigateur et charge automatiquement [`app-legacy.js`](public/assets/js/app-legacy.js), une version de secours compatible avec les navigateurs plus anciens. Le logiciel reste utilisable en ligne, mais les fonctions PWA avancées (mode hors-ligne, installation automatique et scanner QR par caméra) nécessitent un navigateur/WebView prenant en charge les API correspondantes. Après une mise à jour, désinstallez puis réinstallez l'application pour supprimer l'ancien cache du service worker.
 
 ## Structure
 

@@ -1,9 +1,10 @@
 {
   "name": "Spisak ERP",
   "short_name": "Spisak",
+  "id": "/",
   "description": "Gestion humanitaire des équipes, présences et opérations.",
   "lang": "fr",
-  "start_url": "/dashboard",
+  "start_url": "/login?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",

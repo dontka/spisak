@@ -1,10 +1,15 @@
 Options -Indexes
 
+# Types explicites pour les fichiers utilisés par la PWA.
+AddType application/manifest+json .json
+AddType application/javascript .js
+
 # Le dossier public/ est la racine recommandée du serveur web.
 RewriteEngine On
 RewriteBase /
 RewriteRule ^(app|database|cron|storage|tests|vendor)(/|$) - [F,L]
 RewriteRule ^assets/(.*)$ public/assets/$1 [L]
+RewriteRule ^(manifest\.json|sw\.js|offline\.html)$ public/$1 [L]
 RewriteRule ^$ public/index.php [L]
 RewriteRule ^public(/|$) - [L]
 RewriteRule ^ public/index.php [QSA,L]

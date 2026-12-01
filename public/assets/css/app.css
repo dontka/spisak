@@ -12,6 +12,11 @@
     --bs-primary-rgb: 23, 105, 170;
 }
 
+.attendance-qr-scanner { border: 1px solid rgba(46, 120, 144, .2); }
+.attendance-qr-scanner .badge { color: #557080; font-weight: 600; }
+.qr-scanner-video { display: block; width: min(100%, 32rem); max-height: 55vh; margin: 0 auto; border-radius: 1rem; background: #102636; object-fit: cover; }
+[data-qr-scanner-panel][hidden] { display: none !important; }
+
 .pwa-install-banner { position: fixed; right: 1rem; bottom: 1rem; z-index: 1100; display: flex; align-items: center; gap: .9rem; max-width: min(28rem, calc(100vw - 2rem)); padding: .85rem 1rem; border: 1px solid rgba(46,120,144,.25); border-radius: .9rem; background: rgba(255,255,255,.96); box-shadow: 0 .8rem 2rem rgba(23,50,77,.18); backdrop-filter: blur(14px); }
 .pwa-install-banner span { display: grid; gap: .15rem; }
 .pwa-install-banner small { color: #557080; line-height: 1.3; }

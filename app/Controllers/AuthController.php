@@ -28,7 +28,13 @@ final class AuthController
 
     public function login(): string
     {
-        Csrf::validate($_POST['_csrf'] ?? null);
+        try {
+            Csrf::validate($_POST['_csrf'] ?? null);
+        } catch (\RuntimeException) {
+            Flash::add('warning', 'Le formulaire de connexion a expiré. Veuillez le remplir à nouveau.');
+            header('Location: /login');
+            exit;
+        }
         $identifier = trim((string) ($_POST['identifier'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
 

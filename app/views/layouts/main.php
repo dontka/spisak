@@ -6,6 +6,7 @@
     <meta name="theme-color" content="#17324d">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Spisak">
     <title><?= htmlspecialchars(($title ?? 'Spisak') . ' · Spisak', ENT_QUOTES, 'UTF-8') ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/css/app.css" rel="stylesheet">
@@ -86,7 +87,17 @@
             <a data-app-nav href="/profile"><span aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><small>Profil</small></a>
         </nav>
     <?php endif; ?>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="/assets/js/app.js"></script>
+    <script>
+        (function () {
+            var modern = false;
+            try {
+                new Function('return (async function(){ var value = ({key: 1})?.key; return {...{value: value}}; });');
+                modern = true;
+            } catch (error) {}
+            window.spisakModernBrowser = modern;
+            if (modern) document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');
+            document.write('<script src="' + (modern ? '/assets/js/app.js' : '/assets/js/app-legacy.js') + '"><\/script>');
+        }());
+    </script>
 </body>
 </html>

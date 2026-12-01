@@ -1,4 +1,28 @@
 <div class="page-heading d-flex flex-wrap justify-content-between align-items-end gap-3"><div><div class="eyebrow mb-2">Présences</div><h1 class="h2 mb-1">Mon pointage</h1><p class="text-muted mb-0"><?= htmlspecialchars($employee['first_name'] . ' ' . $employee['last_name']) ?> · <?= htmlspecialchars($employee['matricule']) ?></p></div><a class="btn btn-outline-secondary" href="/dashboard">Tableau de bord</a></div>
+
+<section class="card mb-4 attendance-qr-scanner" data-qr-scanner>
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+            <div>
+                <div class="eyebrow mb-2">Accès sécurisé</div>
+                <h2 class="h5 mb-1">Scanner le QR du site</h2>
+                <p class="small text-muted mb-0">Scannez le QR affiché par votre superviseur pour ouvrir votre autorisation de pointage.</p>
+            </div>
+            <span class="badge text-bg-light">Caméra de l’appareil</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-primary" type="button" data-qr-scanner-open>Ouvrir le scanner</button>
+            <label class="btn btn-outline-primary mb-0" for="attendance-qr-file">Importer une image QR</label>
+            <input class="visually-hidden" id="attendance-qr-file" type="file" accept="image/*" capture="environment" data-qr-scanner-file>
+        </div>
+        <div class="mt-3" data-qr-scanner-panel hidden>
+            <video class="qr-scanner-video" data-qr-scanner-video autoplay playsinline muted></video>
+            <button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-qr-scanner-close>Fermer la caméra</button>
+        </div>
+        <p class="small text-muted mt-3 mb-0" data-qr-scanner-status>Le serveur vérifiera le QR, le bureau et sa durée de validité.</p>
+    </div>
+</section>
+
 <?php $attendance = $today['attendance']; $day = $today['day']; $siteAccess = $siteAccess ?? false; ?>
 <?php if (!$siteAccess): ?><div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status"><span>Votre historique reste disponible, mais scannez le QR du site pour activer les boutons Arrivée et Départ.</span><strong>Pointage verrouillé</strong></div><?php endif; ?>
 <div class="card shadow-sm mb-4"><div class="card-body p-4"><div class="d-flex justify-content-between align-items-start gap-3"><div><div class="text-muted small">Aujourd’hui</div><h2 class="h4 mb-1"><?= date('d/m/Y') ?></h2><p class="text-muted mb-0"><?= htmlspecialchars($day['label']) ?></p></div><span class="badge text-bg-<?= $attendance && in_array($attendance['status'], ['present','late'], true) ? 'success' : ($attendance ? 'warning' : 'secondary') ?> fs-6"><?= htmlspecialchars($attendance['status'] ?? ucfirst($day['status'])) ?></span></div><div class="row g-3 mt-3"><div class="col-6"><div class="border rounded-3 p-3"><small class="text-muted d-block">Arrivée</small><strong><?= htmlspecialchars($attendance['check_in'] ?? '—') ?></strong></div></div><div class="col-6"><div class="border rounded-3 p-3"><small class="text-muted d-block">Départ</small><strong><?= htmlspecialchars($attendance['check_out'] ?? '—') ?></strong></div></div></div><div class="d-grid gap-2 mt-4"><form method="post" action="/attendance/clock-in" data-geo-form><?= \App\Core\Csrf::field() ?><input type="hidden" name="latitude"><input type="hidden" name="longitude"><button class="btn btn-primary btn-lg" type="submit" <?= !$siteAccess || ($attendance && $attendance['check_in']) ? 'disabled' : '' ?>>Arrivée</button></form><form method="post" action="/attendance/clock-out" data-geo-form><?= \App\Core\Csrf::field() ?><input type="hidden" name="latitude"><input type="hidden" name="longitude"><button class="btn btn-outline-primary btn-lg" type="submit" <?= !$siteAccess || !$attendance || !$attendance['check_in'] || $attendance['check_out'] ? 'disabled' : '' ?>>Départ</button></form></div><p class="small text-muted mt-3 mb-0" data-geo-status>La position GPS sera vérifiée si votre bureau l’exige.</p></div></div>
