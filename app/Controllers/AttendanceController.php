@@ -106,6 +106,50 @@ final class AttendanceController
         header('Location: /admin/attendance?' . http_build_query(['date' => $_POST['work_date'] ?? date('Y-m-d')])); exit;
     }
 
+    public function saveBulk(): string
+    {
+        Auth::requirePermission('attendance.manage');
+        Csrf::validate($_POST['_csrf'] ?? null);
+        $date = (string) ($_POST['work_date'] ?? date('Y-m-d'));
+        $selected = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['selected'] ?? [])))));
+        $records = (array) ($_POST['records'] ?? []);
+
+        try {
+            $dateObject = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+            if (!$dateObject || $dateObject->format('Y-m-d') !== $date) throw new \InvalidArgumentException('La date de pointage est invalide.');
+            if ($selected === []) throw new \InvalidArgumentException('Sélectionnez au moins un employé à enregistrer.');
+
+            $saved = 0;
+            $errors = [];
+            foreach ($selected as $employeeId) {
+                $record = is_array($records[$employeeId] ?? null) ? $records[$employeeId] : [];
+                try {
+                    $this->attendance->recordManual(
+                        $employeeId,
+                        (int) Auth::user()['id'],
+                        $date,
+                        (string) ($record['status'] ?? 'absent'),
+                        trim((string) ($record['check_in'] ?? '')) ?: null,
+                        trim((string) ($record['check_out'] ?? '')) ?: null,
+                        max(0, (int) ($record['break_minutes'] ?? 0)),
+                        trim((string) ($record['note'] ?? '')) ?: null
+                    );
+                    $saved++;
+                } catch (\InvalidArgumentException $exception) {
+                    $errors[] = 'Employé #' . $employeeId . ' : ' . $exception->getMessage();
+                } catch (\Throwable) {
+                    $errors[] = 'Employé #' . $employeeId . ' : erreur technique pendant l’enregistrement.';
+                }
+            }
+            if ($saved > 0) Flash::add('success', $saved . ' pointage(s) enregistré(s).');
+            if ($errors !== []) Flash::add('warning', count($errors) . ' ligne(s) n’ont pas été enregistrées : ' . implode(' ', array_slice($errors, 0, 3)));
+        } catch (\InvalidArgumentException $exception) {
+            Flash::add('danger', $exception->getMessage());
+        }
+        header('Location: /admin/attendance?' . http_build_query(['date' => $date, 'department_id' => (int) ($_POST['department_id'] ?? 0), 'office_id' => (int) ($_POST['office_id'] ?? 0), 'project_id' => (int) ($_POST['project_id'] ?? 0)]));
+        exit;
+    }
+
     public function requestCorrection(): string
     {
         Auth::requirePermission('attendance.create'); Csrf::validate($_POST['_csrf'] ?? null);

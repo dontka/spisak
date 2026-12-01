@@ -59,7 +59,7 @@ final class ReportService
             'department' => $this->groupByDepartment($scope . $filterSql, $params, $start, $end),
             'absenteeism' => $this->absenteeism($scope . $filterSql, $params, $start, $end),
             'missions' => $this->missions($scope . $filterSql, $params, $start, $end),
-            'training' => ['title' => $catalog[$type]['label'], 'columns' => ['Information'], 'rows' => [['Le module formations sera alimenté lorsque les sessions et participations seront disponibles.']], 'summary' => 'Aucune donnée de formation n’est encore enregistrée.', 'start' => $start, 'end' => $end],
+            'training' => ['title' => $catalog[$type]['label'], 'columns' => ['N°', 'Information'], 'rows' => [[1, 'Le module formations sera alimenté lorsque les sessions et participations seront disponibles.']], 'summary' => 'Aucune donnée de formation n’est encore enregistrée.', 'start' => $start, 'end' => $end],
         };
     }
 
@@ -78,8 +78,8 @@ final class ReportService
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         $output = fopen('php://output', 'wb');
         fwrite($output, "\xEF\xBB\xBF");
-        fputcsv($output, $report['columns'], ';');
-        foreach ($report['rows'] as $row) fputcsv($output, $row, ';');
+        fputcsv($output, $report['columns'], ';', '"', '\\');
+        foreach ($report['rows'] as $row) fputcsv($output, $row, ';', '"', '\\');
         fclose($output);
         exit;
     }
@@ -157,12 +157,25 @@ final class ReportService
 
     private function daily(string $where, array $params, string $date): array
     {
-        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT(e.first_name, " ", e.last_name) AS employee, COALESCE(d.name, "Non affecté") AS department, COALESCE(o.name, "Non affecté") AS office, COALESCE(a.status, "absent") AS status, COALESCE(DATE_FORMAT(a.check_in, "%H:%i"), "—") AS check_in, COALESCE(DATE_FORMAT(a.check_out, "%H:%i"), "—") AS check_out, COALESCE(a.late_minutes, 0) AS late_minutes FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date=:report_date WHERE e.status="active" ' . $where . ' ORDER BY e.last_name,e.first_name');
+        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT_WS(" ", NULLIF(e.last_name, ""), NULLIF(e.first_name, ""), NULLIF(e.post_name, "")) AS employee, e.gender, e.phone, e.job_title, COALESCE(d.name, "Non affecté") AS department, COALESCE(o.name, "Non affecté") AS office, COALESCE(a.status, "absent") AS status, COALESCE(DATE_FORMAT(a.check_in, "%H:%i"), "—") AS check_in, COALESCE(DATE_FORMAT(a.check_out, "%H:%i"), "—") AS check_out, COALESCE(a.late_minutes, 0) AS late_minutes FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date=:report_date WHERE e.status="active" ' . $where . ' ORDER BY e.last_name,e.first_name');
         unset($params['start_date'], $params['end_date'], $params['report_employee_id']);
         $statement->execute(array_merge($params, ['report_date' => $date]));
         $rows = [];
-        foreach ($statement->fetchAll() as $row) $rows[] = [$row['matricule'], $row['employee'], $row['department'], $row['office'], $row['status'], $row['check_in'], $row['check_out'], $row['late_minutes']];
-        return ['title' => 'Rapport journalier · ' . $date, 'columns' => ['Matricule', 'Employé', 'Département', 'Bureau', 'Statut', 'Arrivée', 'Départ', 'Retard (min)'], 'rows' => $rows, 'summary' => count($rows) . ' employé(s) actif(s) dans le périmètre.', 'start' => $date, 'end' => $date];
+        $number = 1;
+        foreach ($statement->fetchAll() as $row) {
+            $rows[] = [$number++, $row['employee'], $this->genderLabel((string) ($row['gender'] ?? '')), $row['phone'] ?? '', $row['office'], $row['job_title'], $row['check_in'], $row['check_out'], $row['matricule'], $row['department'], $row['status'], $row['late_minutes']];
+        }
+        return ['title' => 'Rapport journalier · ' . $date, 'columns' => ['N°', 'Noms', 'Sexe', 'N° Téléphone', 'Bureau', 'Rôle', 'Arrivée', 'Départ', 'Matricule', 'Département', 'Statut', 'Retard (min)'], 'rows' => $rows, 'summary' => count($rows) . ' employé(s) actif(s) dans le périmètre.', 'start' => $date, 'end' => $date];
+    }
+
+    private function genderLabel(string $gender): string
+    {
+        return match ($gender) {
+            'female' => 'Femme',
+            'male' => 'Homme',
+            'other' => 'Autre',
+            default => 'Non renseigné',
+        };
     }
 
     private function attendanceSummary(string $type, string $where, array $params, string $start, string $end): array
@@ -170,19 +183,21 @@ final class ReportService
         $statement = $this->pdo->prepare('SELECT a.work_date, COUNT(*) AS recorded, SUM(a.status IN ("present","late")) AS present, SUM(a.status="absent") AS absent, SUM(a.status="late") AS late, ROUND((SUM(a.status IN ("present","late")) / NULLIF(COUNT(*),0))*100,1) AS presence_rate FROM attendances a INNER JOIN employees e ON e.id=a.employee_id WHERE e.status="active" AND a.work_date BETWEEN :start_date AND :end_date ' . $where . ' GROUP BY a.work_date ORDER BY a.work_date');
         $statement->execute($params);
         $rows = [];
-        foreach ($statement->fetchAll() as $row) $rows[] = [$row['work_date'], $row['recorded'], $row['present'], $row['absent'], $row['late'], ($row['presence_rate'] ?? 0) . '%'];
-        return ['title' => $type === 'weekly' ? 'Rapport hebdomadaire' : 'Rapport mensuel', 'columns' => ['Date', 'Pointages', 'Présents', 'Absents', 'Retards', 'Taux de présence'], 'rows' => $rows, 'summary' => count($rows) . ' journée(s) analysée(s), du ' . $start . ' au ' . $end . '.', 'start' => $start, 'end' => $end];
+        $number = 1;
+        foreach ($statement->fetchAll() as $row) $rows[] = [$number++, $row['work_date'], $row['recorded'], $row['present'], $row['absent'], $row['late'], ($row['presence_rate'] ?? 0) . '%'];
+        return ['title' => $type === 'weekly' ? 'Rapport hebdomadaire' : 'Rapport mensuel', 'columns' => ['N°', 'Date', 'Pointages', 'Présents', 'Absents', 'Retards', 'Taux de présence'], 'rows' => $rows, 'summary' => count($rows) . ' journée(s) analysée(s), du ' . $start . ' au ' . $end . '.', 'start' => $start, 'end' => $end];
     }
 
     private function individual(string $where, array $params, string $start, string $end): array
     {
-        if ((int) ($params['report_employee'] ?? 0) <= 0) return ['title' => 'Rapport individuel', 'columns' => ['Information'], 'rows' => [['Sélectionnez un employé pour générer ce rapport.']], 'summary' => 'Employé non sélectionné.', 'start' => $start, 'end' => $end];
-        $statement = $this->pdo->prepare('SELECT a.work_date, CONCAT(e.first_name, " ", e.last_name) AS employee, a.status, COALESCE(DATE_FORMAT(a.check_in, "%H:%i"), "—") AS check_in, COALESCE(DATE_FORMAT(a.check_out, "%H:%i"), "—") AS check_out, a.worked_minutes, a.late_minutes FROM attendances a INNER JOIN employees e ON e.id=a.employee_id WHERE e.status="active" AND a.work_date BETWEEN :start_date AND :end_date ' . $where . ' ORDER BY a.work_date DESC');
+        if ((int) ($params['report_employee'] ?? 0) <= 0) return ['title' => 'Rapport individuel', 'columns' => ['N°', 'Information'], 'rows' => [[1, 'Sélectionnez un employé pour générer ce rapport.']], 'summary' => 'Employé non sélectionné.', 'start' => $start, 'end' => $end];
+        $statement = $this->pdo->prepare('SELECT a.work_date, CONCAT_WS(" ", NULLIF(e.last_name, ""), NULLIF(e.first_name, ""), NULLIF(e.post_name, "")) AS employee, e.gender, e.phone, e.job_title, COALESCE(o.name, "Non affecté") AS office, a.status, COALESCE(DATE_FORMAT(a.check_in, "%H:%i"), "—") AS check_in, COALESCE(DATE_FORMAT(a.check_out, "%H:%i"), "—") AS check_out, a.worked_minutes, a.late_minutes FROM attendances a INNER JOIN employees e ON e.id=a.employee_id LEFT JOIN offices o ON o.id=e.office_id WHERE e.status="active" AND a.work_date BETWEEN :start_date AND :end_date ' . $where . ' ORDER BY a.work_date DESC');
         $statement->execute($params);
         $rows = [];
         $name = '';
-        foreach ($statement->fetchAll() as $row) { $name = $row['employee']; $rows[] = [$row['work_date'], $row['employee'], $row['status'], $row['check_in'], $row['check_out'], $row['worked_minutes'], $row['late_minutes']]; }
-        return ['title' => 'Rapport individuel' . ($name ? ' · ' . $name : ''), 'columns' => ['Date', 'Employé', 'Statut', 'Arrivée', 'Départ', 'Minutes travaillées', 'Retard (min)'], 'rows' => $rows, 'summary' => count($rows) . ' journée(s) trouvée(s).', 'start' => $start, 'end' => $end];
+        $number = 1;
+        foreach ($statement->fetchAll() as $row) { $name = $row['employee']; $rows[] = [$number++, $row['employee'], $this->genderLabel((string) ($row['gender'] ?? '')), $row['phone'] ?? '', $row['office'], $row['job_title'], $row['work_date'], $row['status'], $row['check_in'], $row['check_out'], $row['worked_minutes'], $row['late_minutes']]; }
+        return ['title' => 'Rapport individuel' . ($name ? ' · ' . $name : ''), 'columns' => ['N°', 'Noms', 'Sexe', 'N° Téléphone', 'Bureau', 'Rôle', 'Date', 'Statut', 'Arrivée', 'Départ', 'Minutes travaillées', 'Retard (min)'], 'rows' => $rows, 'summary' => count($rows) . ' journée(s) trouvée(s).', 'start' => $start, 'end' => $end];
     }
 
     private function groupByProject(string $where, array $params, string $start, string $end): array
@@ -190,32 +205,32 @@ final class ReportService
         $statement = $this->pdo->prepare('SELECT p.code, p.name, COUNT(DISTINCT ep.employee_id) AS employees, COUNT(DISTINCT CASE WHEN a.status IN ("present","late") THEN ep.employee_id END) AS present, COUNT(DISTINCT CASE WHEN a.status="absent" THEN ep.employee_id END) AS absent FROM employee_projects ep INNER JOIN projects p ON p.id=ep.project_id INNER JOIN employees e ON e.id=ep.employee_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date BETWEEN :project_attendance_start AND :project_attendance_end WHERE e.status="active" AND (ep.start_date IS NULL OR ep.start_date <= :project_assignment_end) AND (ep.end_date IS NULL OR ep.end_date >= :project_assignment_start) ' . $where . ' GROUP BY p.id,p.code,p.name ORDER BY p.name');
         $projectParams = $params; unset($projectParams['start_date'], $projectParams['end_date']);
         $statement->execute(array_merge($projectParams, ['project_attendance_start' => $start, 'project_attendance_end' => $end, 'project_assignment_start' => $start, 'project_assignment_end' => $end]));
-        $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$row['code'], $row['name'], $row['employees'], $row['present'], $row['absent']];
-        return ['title' => 'Rapport par projet', 'columns' => ['Code', 'Projet', 'Effectif affecté', 'Présents', 'Absents'], 'rows' => $rows, 'summary' => count($rows) . ' projet(s) dans le périmètre.', 'start' => $start, 'end' => $end];
+        $number = 1; $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$number++, $row['code'], $row['name'], $row['employees'], $row['present'], $row['absent']];
+        return ['title' => 'Rapport par projet', 'columns' => ['N°', 'Code', 'Projet', 'Effectif affecté', 'Présents', 'Absents'], 'rows' => $rows, 'summary' => count($rows) . ' projet(s) dans le périmètre.', 'start' => $start, 'end' => $end];
     }
 
     private function groupByDepartment(string $where, array $params, string $start, string $end): array
     {
         $statement = $this->pdo->prepare('SELECT COALESCE(d.name,"Non affecté") AS department, COUNT(DISTINCT e.id) AS employees, COUNT(DISTINCT CASE WHEN a.status IN ("present","late") THEN e.id END) AS present, COUNT(DISTINCT CASE WHEN a.status="absent" THEN e.id END) AS absent FROM employees e LEFT JOIN departments d ON d.id=e.department_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date BETWEEN :start_date AND :end_date WHERE e.status="active" ' . $where . ' GROUP BY d.id,d.name ORDER BY department');
         $statement->execute($params);
-        $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$row['department'], $row['employees'], $row['present'], $row['absent']];
-        return ['title' => 'Rapport par département', 'columns' => ['Département', 'Effectif', 'Présents', 'Absents'], 'rows' => $rows, 'summary' => count($rows) . ' département(s) dans le périmètre.', 'start' => $start, 'end' => $end];
+        $number = 1; $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$number++, $row['department'], $row['employees'], $row['present'], $row['absent']];
+        return ['title' => 'Rapport par département', 'columns' => ['N°', 'Département', 'Effectif', 'Présents', 'Absents'], 'rows' => $rows, 'summary' => count($rows) . ' département(s) dans le périmètre.', 'start' => $start, 'end' => $end];
     }
 
     private function absenteeism(string $where, array $params, string $start, string $end): array
     {
-        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT(e.first_name," ",e.last_name) AS employee, COUNT(a.id) AS recorded, SUM(a.status="absent") AS absent, ROUND((SUM(a.status="absent") / NULLIF(COUNT(a.id),0))*100,1) AS absence_rate FROM employees e LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date BETWEEN :start_date AND :end_date WHERE e.status="active" ' . $where . ' GROUP BY e.id,e.matricule,e.first_name,e.last_name ORDER BY absence_rate DESC, employee');
+        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT_WS(" ", NULLIF(e.last_name, ""), NULLIF(e.first_name, ""), NULLIF(e.post_name, "")) AS employee, e.gender, e.phone, e.job_title, COALESCE(o.name, "Non affecté") AS office, COUNT(a.id) AS recorded, SUM(a.status="absent") AS absent, ROUND((SUM(a.status="absent") / NULLIF(COUNT(a.id),0))*100,1) AS absence_rate FROM employees e LEFT JOIN offices o ON o.id=e.office_id LEFT JOIN attendances a ON a.employee_id=e.id AND a.work_date BETWEEN :start_date AND :end_date WHERE e.status="active" ' . $where . ' GROUP BY e.id,e.matricule,e.first_name,e.post_name,e.last_name,e.gender,e.phone,e.job_title,o.name ORDER BY absence_rate DESC, employee');
         $statement->execute($params);
-        $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$row['matricule'], $row['employee'], $row['recorded'], $row['absent'], ($row['absence_rate'] ?? 0) . '%'];
-        return ['title' => 'Rapport d’absentéisme', 'columns' => ['Matricule', 'Employé', 'Pointages', 'Absences', 'Taux d’absentéisme'], 'rows' => $rows, 'summary' => 'Classement des absences du ' . $start . ' au ' . $end . '.', 'start' => $start, 'end' => $end];
+        $number = 1; $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$number++, $row['employee'], $this->genderLabel((string) ($row['gender'] ?? '')), $row['phone'] ?? '', $row['office'], $row['job_title'], $row['recorded'], $row['absent'], ($row['absence_rate'] ?? 0) . '%', $row['matricule']];
+        return ['title' => 'Rapport d’absentéisme', 'columns' => ['N°', 'Noms', 'Sexe', 'N° Téléphone', 'Bureau', 'Rôle', 'Pointages', 'Absences', 'Taux d’absentéisme', 'Matricule'], 'rows' => $rows, 'summary' => 'Classement des absences du ' . $start . ' au ' . $end . '.', 'start' => $start, 'end' => $end];
     }
 
     private function missions(string $where, array $params, string $start, string $end): array
     {
-        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT(e.first_name," ",e.last_name) AS employee, COUNT(*) AS mission_days, MIN(a.work_date) AS first_day, MAX(a.work_date) AS last_day FROM attendances a INNER JOIN employees e ON e.id=a.employee_id WHERE e.status="active" AND a.status="mission" AND a.work_date BETWEEN :start_date AND :end_date ' . $where . ' GROUP BY e.id,e.matricule,e.first_name,e.last_name ORDER BY mission_days DESC');
+        $statement = $this->pdo->prepare('SELECT e.matricule, CONCAT_WS(" ", NULLIF(e.last_name, ""), NULLIF(e.first_name, ""), NULLIF(e.post_name, "")) AS employee, e.gender, e.phone, e.job_title, COALESCE(o.name, "Non affecté") AS office, COUNT(*) AS mission_days, MIN(a.work_date) AS first_day, MAX(a.work_date) AS last_day FROM attendances a INNER JOIN employees e ON e.id=a.employee_id LEFT JOIN offices o ON o.id=e.office_id WHERE e.status="active" AND a.status="mission" AND a.work_date BETWEEN :start_date AND :end_date ' . $where . ' GROUP BY e.id,e.matricule,e.first_name,e.post_name,e.last_name,e.gender,e.phone,e.job_title,o.name ORDER BY mission_days DESC');
         $statement->execute($params);
-        $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$row['matricule'], $row['employee'], $row['mission_days'], $row['first_day'], $row['last_day']];
-        return ['title' => 'Rapport des missions', 'columns' => ['Matricule', 'Employé', 'Jours en mission', 'Première date', 'Dernière date'], 'rows' => $rows, 'summary' => count($rows) . ' personne(s) avec un statut mission.', 'start' => $start, 'end' => $end];
+        $number = 1; $rows = []; foreach ($statement->fetchAll() as $row) $rows[] = [$number++, $row['employee'], $this->genderLabel((string) ($row['gender'] ?? '')), $row['phone'] ?? '', $row['office'], $row['job_title'], $row['mission_days'], $row['first_day'], $row['last_day'], $row['matricule']];
+        return ['title' => 'Rapport des missions', 'columns' => ['N°', 'Noms', 'Sexe', 'N° Téléphone', 'Bureau', 'Rôle', 'Jours en mission', 'Première date', 'Dernière date', 'Matricule'], 'rows' => $rows, 'summary' => count($rows) . ' personne(s) avec un statut mission.', 'start' => $start, 'end' => $end];
     }
 
     private function period(array $filters, string $type): array

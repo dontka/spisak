@@ -174,6 +174,7 @@ $router->post('/admin/employees/{id}/assign', [$employeeController, 'assign']);
 $router->post('/admin/employees/{id}/assignments/{assignment_id}/delete', [$employeeController, 'unassign']);
 $router->get('/admin/attendance', [$attendanceController, 'admin']);
 $router->post('/admin/attendance/save', [$attendanceController, 'saveManual']);
+$router->post('/admin/attendance/save-bulk', [$attendanceController, 'saveBulk']);
 $router->get('/admin/attendance/site-qr', [$attendanceController, 'siteQr']);
 $router->post('/admin/attendance/site-qr/settings', [$attendanceController, 'saveQrSettings']);
 $router->post('/admin/attendance/corrections/{id}', [$attendanceController, 'reviewCorrection']);
